@@ -23,6 +23,7 @@ Whatever the agent does after it wakes up is up to the agent and the instruction
 ## Requirements
 
 - Orca 1.4.314 or later.
+- Git, because Orca downloads the plugin with it. On Windows install [Git for Windows](https://git-scm.com/download/win). Restart Orca after installing Git or `gh` on Windows, so it picks them up.
 - The [GitHub CLI](https://cli.github.com/), signed in: `gh auth login`.
 - Check that `gh` can read notifications: `gh api notifications --silent` should print nothing and exit without an error.
 - While the repository is private, your GitHub account must be invited as a collaborator, and Git must use your `gh` login: `gh auth setup-git`.
@@ -35,7 +36,8 @@ The commands below use `orca`. Where it lives depends on your system:
 | --- | --- |
 | Linux | `orca-ide` |
 | macOS | `orca` |
-| Windows | `"%LOCALAPPDATA%\Programs\orca\resources\bin\orca.exe"` (not on PATH) |
+| Windows (Command Prompt) | `"%LOCALAPPDATA%\Programs\orca\resources\bin\orca.exe"` (not on PATH) |
+| Windows (PowerShell) | `& "$env:LOCALAPPDATA\Programs\orca\resources\bin\orca.exe"` |
 
 Inside an Orca terminal, `orca` usually works on every system.
 
@@ -49,22 +51,22 @@ Orca installs the newest release and stops to ask for approval. It prints the pe
 
 Then:
 
-1. Open the **GitHub Wake** panel in Orca's right sidebar. On Windows the plugin may only start after you open the panel once.
+1. Open the **GitHub Wake** panel in Orca's right sidebar. On Windows the plugin may only start after you open the panel once. The panel starts in English; switch to Turkish under **Settings → Language** if you like.
 2. Check **Settings → Details**: your GitHub account and the local connection should be shown.
-3. The plugin starts in observation: it scans GitHub and lists work, but wakes nobody. When the queue looks right, press **Resume delivery**. Until then no agent is woken.
+3. The plugin starts in observation: it scans GitHub and lists work, but wakes nobody. When the queue looks right, press the ▷ button at the top right (**Resume delivery**); the status changes from Paused to Running. Until then no agent is woken.
 4. Start a new agent session so the agent sees the `github_wake` tools.
 
 To update later:
 
 ```sh
-orca plugin update local.github-wake
+orca plugin update atahan150.github-wake
 ```
 
 An update that asks for no new access keeps your approval.
 
 ### Agent skill
 
-The `skill/github-wake` folder holds a short guide for agents. Copy it into your agent's skills folder, for example `~/.claude/skills/github-wake` for Claude Code. The agent then knows when and how to use the tools. The guide is currently in Turkish; the tool descriptions themselves follow the panel language.
+Optional. The plugin already gives agents their instructions through the tool connection. For extra guidance, the [`skill/github-wake`](skill/github-wake) folder in this repository (not included in the installed plugin) holds a short guide for agents. Copy it into your agent's skills folder, for example `~/.claude/skills/github-wake` for Claude Code. The agent then knows when and how to use the tools. The guide is currently in Turkish; the tool descriptions themselves follow the panel language.
 
 ### Antigravity
 
@@ -81,7 +83,7 @@ The agent identifies itself (`whoami`), subscribes (`subscribe`) and saves your 
 1. A GitHub notification arrives for that repository.
 2. GitHub Wake records a job and, when the agent is idle, sends it a short wake-up message.
 3. The agent claims the job (`take`), reads it (`detail`) and follows the playbook.
-4. If it needs you, it asks (`ask`); the question shows at the top of the panel and in the agent's terminal.
+4. If it needs you, it asks (`ask`); the question shows at the top of the panel and Orca shows a desktop notification.
 5. It reports the result (`finish`), and GitHub Wake marks the notification as read.
 
 Your own comments do not wake the agent. Other actions you take yourself, such as adding a label, can.
@@ -93,9 +95,9 @@ Your own comments do not wake the agent. Other actions you take yourself, such a
 - **Events**: the latest 50 events. **Show scans** includes routine scans, **Only errors** shows failures.
 - The question count at the top opens open questions; you can hand them to another live session.
 - **Settings**: language (English or Turkish), GitHub closure (mark as read or done), wake limit per agent per hour, hidden repositories.
-- **Pause delivery** returns to observation.
+- The ⏸ button at the top right (**Pause delivery**) returns to observation.
 
-When the focused workspace is a known GitHub repository, the lists show **This project** by default; choose **All** for everything. Scanning and delivery always cover all repositories.
+When the focused workspace is a known GitHub repository, the lists show **This project** by default; choose **Show all repositories** for everything. Scanning and delivery always cover all repositories.
 
 ## Data and removal
 
@@ -107,7 +109,7 @@ When the focused workspace is a known GitHub repository, the lists show **This p
 
 The folder holds `github-wake.sqlite` (queue, subscriptions, playbooks and history) and stays when you remove the plugin. To back up, pause delivery, disable the plugin and copy the folder.
 
-To remove: `orca plugin disable local.github-wake`, then `orca plugin uninstall local.github-wake`. Removing the plugin does not undo notifications it already marked as read.
+To remove: `orca plugin disable atahan150.github-wake`, then `orca plugin uninstall atahan150.github-wake`. Removing the plugin does not undo notifications it already marked as read.
 
 ## Known limits
 
@@ -117,7 +119,7 @@ To remove: `orca plugin disable local.github-wake`, then `orca plugin uninstall 
 
 ## Development
 
-Requires Node.js 24 and Linux; the build and test scripts call the Orca CLI as `orca-ide`.
+Requires Node.js 24 and Linux; the gate and Orca test scripts call the Orca CLI as `orca-ide`.
 
 ```sh
 npm run kapi    # validation, tests, Orca tests and privacy scan
@@ -125,9 +127,9 @@ npm run paket   # build an installable package in dist/github-wake
 orca-ide plugin install dist/github-wake
 ```
 
-The builder picks a free local port the first time and saves it in `mcp-port` in the data folder; later builds reuse it. `--new-port` picks another free port, `--port <n>` a specific one, `--out <dir>` another output folder. Set an absolute `GITHUB_WAKE_DATA_DIR` in both the build and the Orca environment to use another data folder. Start new agent sessions after changing the port.
+The builder picks a free local port the first time and saves it in `mcp-port` in the data folder; later builds reuse it. `--new-port` picks another free port, `--port <n>` a specific one, `--out <dir>` another output folder; pass them after `--`, for example `npm run paket -- --port 38471`. Set an absolute `GITHUB_WAKE_DATA_DIR` in both the build and the Orca environment to use another data folder. Start new agent sessions after changing the port.
 
-Logs: `orca-ide plugin logs local.github-wake` prints one JSON event per line. Events never include playbook text, notification titles, questions, answers or finish notes.
+Logs: `orca plugin logs atahan150.github-wake` (or `local.github-wake` for a package you built yourself) prints one JSON event per line. Events never include playbook text, notification titles, questions, answers or finish notes.
 
 ## License
 

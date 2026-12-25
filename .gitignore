@@ -1,0 +1,9 @@
+.orca/
+dist/
+node_modules/
+.worktrees/
+*.tmp
+*.sqlite*
+.env
+.env.*
+.secrets/

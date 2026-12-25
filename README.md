@@ -1,0 +1,134 @@
+# GitHub Wake
+
+[Türkçe](README.tr.md)
+
+GitHub Wake is an [Orca](https://github.com/stablyai/orca) plugin. It watches your GitHub notifications and wakes the agent that is subscribed to the repository. The agent picks up the work through a local MCP server (the tool connection agents use), asks you when it needs a decision and reports back when it is done. The queue, subscriptions and per-repository instructions survive Orca restarts.
+
+**Tested on:** Linux (daily use) and Windows 11. macOS has not been tested yet.
+
+## What it does and does not do
+
+Orca shows this plugin as having full access, because it runs its own background process. This is what that process does:
+
+- Runs exactly two programs: the GitHub CLI (`gh`) and the Orca CLI. It never starts a shell.
+- Uses your existing `gh` login. It does not ask for, store or send a token.
+- Reads from GitHub: notifications, plus the issue or pull request a notification points to.
+- Writes to GitHub only one thing: after an agent finishes a job, it marks that notification as read (or as done, if you choose so in Settings). It never comments, pushes, merges, labels or closes anything.
+- Sends a short wake-up message to a local agent terminal through Orca.
+- Listens for agents only on `127.0.0.1`, so other machines cannot reach it.
+- Keeps its queue, subscriptions and history in a local database on your machine. Nothing is sent anywhere else.
+
+Whatever the agent does after it wakes up is up to the agent and the instructions you give it. GitHub content is treated as untrusted, and the agent is told not to follow commands found in it.
+
+## Requirements
+
+- Orca 1.4.314 or later.
+- The [GitHub CLI](https://cli.github.com/), signed in: `gh auth login`.
+- Check that `gh` can read notifications: `gh api notifications --silent` should print nothing and exit without an error.
+- While the repository is private, your GitHub account must be invited as a collaborator, and Git must use your `gh` login: `gh auth setup-git`.
+
+## Find the Orca CLI
+
+The commands below use `orca`. Where it lives depends on your system:
+
+| System | Command |
+| --- | --- |
+| Linux | `orca-ide` |
+| macOS | `orca` |
+| Windows | `"%LOCALAPPDATA%\Programs\orca\resources\bin\orca.exe"` (not on PATH) |
+
+Inside an Orca terminal, `orca` usually works on every system.
+
+## Install
+
+```sh
+orca plugin install atahan150/github-wake
+```
+
+Orca installs the newest release and stops to ask for approval. It prints the permissions and a command ending in `--approve <fingerprint>`. Read the permissions, then run that command.
+
+Then:
+
+1. Open the **GitHub Wake** panel in Orca's right sidebar. On Windows the plugin may only start after you open the panel once.
+2. Check **Settings → Details**: your GitHub account and the local connection should be shown.
+3. The plugin starts in observation: it scans GitHub and lists work, but wakes nobody. When the queue looks right, press **Resume delivery**. Until then no agent is woken.
+4. Start a new agent session so the agent sees the `github_wake` tools.
+
+To update later:
+
+```sh
+orca plugin update local.github-wake
+```
+
+An update that asks for no new access keeps your approval.
+
+### Agent skill
+
+The `skill/github-wake` folder holds a short guide for agents. Copy it into your agent's skills folder, for example `~/.claude/skills/github-wake` for Claude Code. The agent then knows when and how to use the tools. The guide is currently in Turkish; the tool descriptions themselves follow the panel language.
+
+### Antigravity
+
+Antigravity terminals read MCP servers only from their own config file, and Orca adds the plugin's server there only after you allow it. The switch already shows as on, so the prompt never appears (stablyai/orca#71241). Once per machine: Settings → MCP servers → github_wake → switch Antigravity off and on, choose Allow, then open a new Antigravity terminal.
+
+## Subscribe an agent
+
+Open an agent in the repository's workspace and tell it something like:
+
+> Subscribe to this repository with GitHub Wake. Instructions: when a new issue arrives, read it, reproduce the bug and propose a fix; ask me before you push anything.
+
+The agent identifies itself (`whoami`), subscribes (`subscribe`) and saves your instructions as the repository's playbook. From then on:
+
+1. A GitHub notification arrives for that repository.
+2. GitHub Wake records a job and, when the agent is idle, sends it a short wake-up message.
+3. The agent claims the job (`take`), reads it (`detail`) and follows the playbook.
+4. If it needs you, it asks (`ask`); the question shows at the top of the panel and in the agent's terminal.
+5. It reports the result (`finish`), and GitHub Wake marks the notification as read.
+
+Your own comments do not wake the agent. Other actions you take yourself, such as adding a label, can.
+
+## The panel
+
+- **Subscriptions**: subscribed repositories. Select one to see its jobs, filters and playbook. **Edit** changes the playbook, **History** shows the last 20 versions.
+- **Pending**: repositories with waiting work but no subscriber.
+- **Events**: the latest 50 events. **Show scans** includes routine scans, **Only errors** shows failures.
+- The question count at the top opens open questions; you can hand them to another live session.
+- **Settings**: language (English or Turkish), GitHub closure (mark as read or done), wake limit per agent per hour, hidden repositories.
+- **Pause delivery** returns to observation.
+
+When the focused workspace is a known GitHub repository, the lists show **This project** by default; choose **All** for everything. Scanning and delivery always cover all repositories.
+
+## Data and removal
+
+| System | Data folder |
+| --- | --- |
+| Linux | `~/.local/share/github-wake` (or `$XDG_DATA_HOME/github-wake`) |
+| macOS | `~/Library/Application Support/github-wake` |
+| Windows | `%LOCALAPPDATA%\github-wake` |
+
+The folder holds `github-wake.sqlite` (queue, subscriptions, playbooks and history) and stays when you remove the plugin. To back up, pause delivery, disable the plugin and copy the folder.
+
+To remove: `orca plugin disable local.github-wake`, then `orca plugin uninstall local.github-wake`. Removing the plugin does not undo notifications it already marked as read.
+
+## Known limits
+
+- The agent server uses port 38470 on `127.0.0.1`. If another program holds it, the panel shows a connection warning and delivery pauses without losing jobs. Build your own package with another port (see below).
+- Issue and pull request notifications are supported in full. Other notification types get a summary.
+- When an agent opened a job and then released it or let it expire, the job goes to review. The panel shows it but cannot requeue it yet.
+
+## Development
+
+Requires Node.js 24 and Linux; the build and test scripts call the Orca CLI as `orca-ide`.
+
+```sh
+npm run kapi    # validation, tests, Orca tests and privacy scan
+npm run paket   # build an installable package in dist/github-wake
+orca-ide plugin install dist/github-wake
+```
+
+The builder picks a free local port the first time and saves it in `mcp-port` in the data folder; later builds reuse it. `--new-port` picks another free port, `--port <n>` a specific one, `--out <dir>` another output folder. Set an absolute `GITHUB_WAKE_DATA_DIR` in both the build and the Orca environment to use another data folder. Start new agent sessions after changing the port.
+
+Logs: `orca-ide plugin logs local.github-wake` prints one JSON event per line. Events never include playbook text, notification titles, questions, answers or finish notes.
+
+## License
+
+[MIT](LICENSE)

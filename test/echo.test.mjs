@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { poll } from '../plugin/src/poll.mjs'
+import { github } from '../plugin/src/github.mjs'
+import { activeAccount, bindAccount } from '../plugin/src/store.mjs'
+import { fixture, thread } from './support.mjs'
+
+const comment = '/repos/org/example/issues/comments/501'
+const response = (data, status = 200) => ({ status, data, headers: {} })
+const issue = (updated, overrides = {}) => thread(updated, {
+  subject: {
+    type: 'Issue', title: 'Example',
+    url: 'https://api.github.com/repos/org/example/issues/7',
+    latest_comment_url: 'https://api.github.com' + comment
+  },
+  ...overrides
+})
+const jobs = ctx => ctx.db.prepare('SELECT updated_at FROM jobs ORDER BY updated_at').all().map(row => row.updated_at)
+const echoes = ctx => ctx.db.prepare("SELECT count(*) AS n FROM events WHERE type='kendi_yorumu'").get().n
+
+function fake(t, ctx, routes) {
+  const calls = []
+  ctx.api.account = async () => '11'
+  ctx.api.request = async (method, path) => {
+    calls.push(path)
+    assert.equal(method, 'GET')
+    const queue = routes.get(path.startsWith('/notifications') ? 'list' : path)
+    assert.ok(queue?.length, 'unexpected request ' + path)
+    const result = queue.shift()
+    if (result instanceof Error) throw result
+    return result
+  }
+  return calls
+}
+
+test('self_echo: the account’s own latest comment creates no job and is checked once', async t => {
+  const ctx = fixture(t)
+  bindAccount(ctx.db, '11', ctx.now())
+  ctx.clock.advance(120_000)
+  const own = { user: { id: 11 }, created_at: '2026-01-01T10:01:40Z', updated_at: '2026-01-01T10:01:40Z' }
+  const calls = fake(t, ctx, new Map([
+    ['list', [response([issue('2026-01-01T10:02:00Z')]), response([issue('2026-01-01T10:02:00Z')])]],
+    [comment, [response(own)]]
+  ]))
+  assert.equal((await poll(ctx)).added, 0)
+  assert.deepEqual(jobs(ctx), [])
+  assert.equal(echoes(ctx), 1)
+  ctx.clock.advance(60_000)
+  assert.equal((await poll(ctx)).added, 0)
+  assert.equal(calls.filter(path => path === comment).length, 1)
+  assert.equal(echoes(ctx), 1)
+})
+
+test('self_echo: another author, an older own comment or a failed lookup still creates the job', async t => {
+  for (const [name, reply] of [
+    ['other author', response({ user: { id: 12 }, created_at: '2026-01-01T10:01:40Z' })],
+    ['old own comment', response({ user: { id: 11 }, created_at: '2026-01-01T09:50:00Z', updated_at: '2026-01-01T09:50:00Z' })],
+    ['edited old own comment', response({ user: { id: 11 }, created_at: '2026-01-01T09:50:00Z', updated_at: '2026-01-01T10:01:50Z' })],
+    ['own comment after the update', response({ user: { id: 11 }, created_at: '2026-01-01T10:03:00Z' })],
+    ['own comment too early', response({ user: { id: 11 }, created_at: '2026-01-01T10:00:50Z' })],
+    ['missing comment', response(null, 404)],
+    ['lookup failure', Object.assign(new Error('timeout'), { code: 'timeout' })]
+  ]) {
+    await t.test(name, async t => {
+      const ctx = fixture(t)
+      bindAccount(ctx.db, '11', ctx.now())
+      ctx.clock.advance(120_000)
+      fake(t, ctx, new Map([['list', [response([issue('2026-01-01T10:02:00Z')])]], [comment, [reply]]]))
+      assert.equal((await poll(ctx)).added, 1)
+      assert.equal(echoes(ctx), 0)
+    })
+  }
+})
+
+test('self_echo: unsafe or foreign comment links and unchanged threads are never fetched', async t => {
+  const ctx = fixture(t)
+  bindAccount(ctx.db, '11', ctx.now())
+  ctx.clock.advance(120_000)
+  const foreign = issue('2026-01-01T10:02:00Z', { id: '22' })
+  foreign.subject.latest_comment_url = 'https://api.github.com/repos/other/repo/issues/comments/9'
+  const odd = issue('2026-01-01T10:02:00Z', { id: '23' })
+  odd.subject.latest_comment_url = 'https://example.com/repos/org/example/issues/comments/9'
+  const calls = fake(t, ctx, new Map([
+    ['list', [response([foreign, odd]), response([foreign, odd])]]
+  ]))
+  assert.equal((await poll(ctx)).added, 2)
+  ctx.clock.advance(60_000)
+  assert.equal((await poll(ctx)).added, 0)
+  assert.deepEqual(calls.filter(path => !path.startsWith('/notifications')), [])
+})
+
+test('self_echo: a rate-limited lookup records the wait, caches nothing and keeps the job', async t => {
+  const ctx = fixture(t)
+  bindAccount(ctx.db, '11', ctx.now())
+  ctx.clock.advance(120_000)
+  const second = issue('2026-01-01T10:02:00Z', { id: '22' })
+  const calls = fake(t, ctx, new Map([
+    ['list', [response([issue('2026-01-01T10:02:00Z'), second])]],
+    [comment, [{ status: 429, data: null, headers: { 'retry-after': '300' } }]]
+  ]))
+  assert.equal((await poll(ctx)).added, 2)
+  assert.equal(calls.filter(path => path === comment).length, 1)
+  assert.ok(activeAccount(ctx.db).github_retry_at >= ctx.now() + 300_000)
+  assert.equal(echoes(ctx), 0)
+})
+
+test('self_echo: threads from before installation or from hidden repositories are not fetched', async t => {
+  const ctx = fixture(t)
+  bindAccount(ctx.db, '11', ctx.now())
+  ctx.db.prepare("INSERT INTO hidden_repos(account_id, repo_id, repo, hidden_at) VALUES ('11', '31', 'org/example', ?)")
+    .run(new Date(ctx.now()).toISOString())
+  ctx.clock.advance(120_000)
+  const calls = fake(t, ctx, new Map([['list', [response([issue('2026-01-01T10:02:00Z'), issue('2026-01-01T09:00:00Z', { id: '22', repository: { id: 32, full_name: 'org/example' } })])]]]))
+  assert.equal((await poll(ctx)).added, 0)
+  assert.deepEqual(calls.filter(path => !path.startsWith('/notifications')), [])
+})
+
+test('self_echo: only single issue and review comment reads are added to the allowed GitHub paths', async () => {
+  const seen = []
+  const api = github({ run: async (name, args) => { seen.push(args[1]); return { exit: 0, stdout: 'HTTP/2 200\n\n{}' } } })
+  await api.request('GET', '/repos/org/example/issues/comments/5')
+  await api.request('GET', '/repos/org/example/pulls/comments/6')
+  for (const path of ['/repos/org/example/issues/comments', '/repos/org/example/issues/comments/0',
+    '/repos/org/example/comments/5', '/repos/org/../issues/comments/5']) {
+    await assert.rejects(api.request('GET', path), { code: 'invalid_request' })
+  }
+  await assert.rejects(api.request('PATCH', '/repos/org/example/issues/comments/5'), { code: 'invalid_request' })
+  assert.deepEqual(seen, ['/repos/org/example/issues/comments/5', '/repos/org/example/pulls/comments/6'])
+})

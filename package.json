@@ -1,0 +1,13 @@
+{
+  "name": "github-wake",
+  "private": true,
+  "scripts": {
+    "kapi": "orca-ide plugin validate plugin --json && orca-ide plugin check plugin --json && npm test && npm run test:orca && npm run tara",
+    "panel:bak": "node scripts/panel-bak.mjs",
+    "paket": "node scripts/package.mjs",
+    "tara": "node scripts/privacy.mjs",
+    "test": "node --test --test-concurrency=2 test/*.test.mjs",
+    "test:one": "node --test --test-concurrency=2",
+    "test:orca": "orca-ide plugin test plugin --json"
+  }
+}

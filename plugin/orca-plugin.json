@@ -1,0 +1,107 @@
+{
+  "manifestVersion": 2,
+  "id": "github-wake",
+  "name": "GitHub Wake",
+  "version": "0.1.0",
+  "engines": {
+    "orca": ">=1.4.314"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "queue",
+        "title": "GitHub Wake",
+        "icon": "bell",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "settings": [
+      {
+        "key": "mode",
+        "title": "Delivery mode",
+        "type": "string",
+        "default": "observe",
+        "enum": [
+          "observe",
+          "active"
+        ]
+      },
+      {
+        "key": "close",
+        "title": "GitHub closure",
+        "type": "string",
+        "default": "read",
+        "enum": [
+          "read",
+          "done"
+        ]
+      },
+      {
+        "key": "locale",
+        "title": "Language",
+        "type": "string",
+        "default": "en",
+        "enum": [
+          "en",
+          "tr"
+        ],
+        "enumLabels": [
+          "English",
+          "Türkçe"
+        ]
+      },
+      {
+        "key": "wake_limit",
+        "title": "Automatic wakes per agent per hour",
+        "type": "string",
+        "default": "10",
+        "enum": [
+          "5",
+          "10",
+          "20",
+          "30",
+          "none"
+        ],
+        "enumLabels": [
+          "5",
+          "10",
+          "20",
+          "30",
+          "Unlimited"
+        ]
+      }
+    ],
+    "mcpServers": [
+      {
+        "name": "github_wake",
+        "url": "http://127.0.0.1:38470/mcp"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      },
+      {
+        "on": "workspace.changed"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "notifications:show"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ]
+}

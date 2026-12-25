@@ -1,0 +1,134 @@
+# GitHub Wake
+
+[English](README.md)
+
+GitHub Wake bir [Orca](https://github.com/stablyai/orca) eklentisidir. GitHub bildirimlerini izler ve depoya abone olan ajanı uyandırır. Ajan işi yerel bir MCP sunucusu (ajanların kullandığı araç bağlantısı) üzerinden alır, karar gerektiğinde sana sorar, bitirince sonucu bildirir. İş sırası, abonelikler ve depo talimatları Orca kapanıp açılınca kaybolmaz.
+
+**Denendiği sistemler:** Linux (günlük kullanım) ve Windows 11. macOS henüz denenmedi.
+
+## Ne yapar, ne yapmaz
+
+Orca bu eklentiyi "tam erişimli" gösterir, çünkü eklenti kendi arka plan sürecini çalıştırır. Bu süreç şunları yapar:
+
+- Yalnız iki program çalıştırır: GitHub komut aracı (`gh`) ve Orca komut aracı. Hiçbir zaman kabuk açmaz.
+- Senin mevcut `gh` girişini kullanır. Anahtar (token) istemez, saklamaz, göndermez.
+- GitHub'dan okur: bildirimleri ve bildirimin gösterdiği konuyu ya da çekme isteğini.
+- GitHub'a yalnız tek bir şey yazar: ajan işi bitirince o bildirimi okundu (Ayarlar'da seçersen bitti) olarak işaretler. Yorum yazmaz, kod göndermez, birleştirmez, etiket eklemez, hiçbir şeyi kapatmaz.
+- Orca üzerinden yerel bir ajan terminaline kısa bir uyandırma mesajı gönderir.
+- Ajanları yalnız `127.0.0.1` üzerinden dinler, başka makineler erişemez.
+- İş sırasını, abonelikleri ve geçmişi senin makinendeki yerel bir veritabanında tutar. Başka hiçbir yere bir şey göndermez.
+
+Ajanın uyandıktan sonra ne yapacağı ajana ve senin verdiğin talimata bağlıdır. GitHub içeriği güvenilmez sayılır ve ajana içindeki komutları uygulamaması söylenir.
+
+## Gerekenler
+
+- Orca 1.4.314 ya da daha yeni.
+- [GitHub komut aracı](https://cli.github.com/), giriş yapılmış: `gh auth login`.
+- `gh`'nin bildirimleri okuyabildiğini kontrol et: `gh api notifications --silent` hiçbir şey yazmadan, hata vermeden bitmeli.
+- Depo gizli olduğu sürece GitHub hesabının ortak çalışan olarak davet edilmiş olması ve Git'in `gh` girişini kullanması gerekir: `gh auth setup-git`.
+
+## Orca komut aracını bul
+
+Aşağıdaki komutlarda `orca` yazıyor. Sisteme göre yeri değişir:
+
+| Sistem | Komut |
+| --- | --- |
+| Linux | `orca-ide` |
+| macOS | `orca` |
+| Windows | `"%LOCALAPPDATA%\Programs\orca\resources\bin\orca.exe"` (PATH'te değil) |
+
+Orca'nın kendi terminalinde `orca` genelde her sistemde çalışır.
+
+## Kurulum
+
+```sh
+orca plugin install atahan150/github-wake
+```
+
+Orca en yeni sürümü kurar ve onay için durur. İzinleri ve sonu `--approve <parmak izi>` ile biten bir komut yazar. İzinleri oku, sonra o komutu çalıştır.
+
+Sonra:
+
+1. Orca'nın sağ kenar çubuğunda **GitHub Wake** panelini aç. Windows'ta eklenti ancak panel bir kez açılınca başlayabilir.
+2. **Ayarlar → Ayrıntılar** bölümüne bak: GitHub hesabın ve yerel bağlantı görünmeli.
+3. Eklenti izleme modunda başlar: GitHub'ı tarar, işleri listeler ama kimseyi uyandırmaz. Sıra doğru görünüyorsa **Teslimi sürdür** düğmesine bas. Basana kadar hiçbir ajan uyandırılmaz.
+4. Yeni bir ajan oturumu aç ki ajan `github_wake` araçlarını görsün.
+
+Sonradan güncellemek için:
+
+```sh
+orca plugin update local.github-wake
+```
+
+Yeni izin istemeyen bir güncelleme onayını korur.
+
+### Ajan becerisi
+
+`skill/github-wake` klasöründe ajanlar için kısa bir kullanım kılavuzu var. Bu klasörü ajanının beceri klasörüne kopyala; örneğin Claude Code için `~/.claude/skills/github-wake`. Ajan böylece araçları ne zaman ve nasıl kullanacağını bilir.
+
+### Antigravity
+
+Antigravity terminalleri MCP sunucularını yalnız kendi ayar dosyalarından okur. Orca eklentinin sunucusunu oraya ancak sen izin verince ekler. Düğme zaten açık göründüğü için izin sorusu hiç çıkmaz (stablyai/orca#71241). Her makinede bir kez: Ayarlar → MCP servers → github_wake → Antigravity düğmesini kapatıp aç, Allow'u seç, sonra yeni bir Antigravity terminali aç.
+
+## Ajanı abone et
+
+Deponun çalışma alanında bir ajan aç ve ona şuna benzer bir şey söyle:
+
+> GitHub Wake ile bu depoya abone ol. Talimat: yeni bir konu açılınca oku, hatayı yeniden üret ve düzeltme öner; bir şey göndermeden önce bana sor.
+
+Ajan kendini tanıtır (`whoami`), abone olur (`subscribe`) ve talimatını deponun talimatı olarak kaydeder. Bundan sonra:
+
+1. O depo için bir GitHub bildirimi gelir.
+2. GitHub Wake bir iş kaydeder ve ajan boştayken ona kısa bir uyandırma mesajı gönderir.
+3. Ajan işi alır (`take`), okur (`detail`) ve talimata göre çalışır.
+4. Sana ihtiyacı olursa sorar (`ask`). Soru panelin üstünde ve ajanın terminalinde görünür.
+5. Sonucu bildirir (`finish`), GitHub Wake de bildirimi okundu olarak işaretler.
+
+Kendi yorumların ajanı uyandırmaz. Etiket eklemek gibi kendi yaptığın başka işlemler uyandırabilir.
+
+## Panel
+
+- **Abonelikler**: abone olunan depolar. Birini seçince işlerini, süzgeçlerini ve talimatını görürsün. **Düzenle** talimatı değiştirir, **Geçmiş** son 20 sürümü gösterir.
+- **Bekleyen**: işi olan ama abonesi olmayan depolar.
+- **Olaylar**: son 50 olay. **Taramaları göster** sıradan taramaları da ekler, **Yalnız hatalar** hataları gösterir.
+- Üstteki soru sayısı açık soruları açar; soruyu başka bir canlı oturuma devredebilirsin.
+- **Ayarlar**: dil (İngilizce ya da Türkçe), GitHub kapanışı (okundu ya da bitti), ajan başına saatlik uyandırma sınırı, gizlenen depolar.
+- **Teslimi duraklat** izleme moduna döndürür.
+
+Odaktaki çalışma alanı bilinen bir GitHub deposuysa listeler varsayılan olarak **Bu proje**yi gösterir; hepsi için **Tümü**'nü seç. Tarama ve teslimat her zaman bütün depoları kapsar.
+
+## Veriler ve kaldırma
+
+| Sistem | Veri klasörü |
+| --- | --- |
+| Linux | `~/.local/share/github-wake` (ya da `$XDG_DATA_HOME/github-wake`) |
+| macOS | `~/Library/Application Support/github-wake` |
+| Windows | `%LOCALAPPDATA%\github-wake` |
+
+Klasörde `github-wake.sqlite` (iş sırası, abonelikler, talimatlar ve geçmiş) bulunur ve eklentiyi kaldırınca silinmez. Yedek almak için teslimatı duraklat, eklentiyi devre dışı bırak ve klasörü kopyala.
+
+Kaldırmak için: `orca plugin disable local.github-wake`, sonra `orca plugin uninstall local.github-wake`. Eklentiyi kaldırmak, daha önce okundu olarak işaretlenmiş bildirimleri geri almaz.
+
+## Bilinen sınırlar
+
+- Ajan sunucusu `127.0.0.1` üzerinde 38470 numaralı kapıyı (port) kullanır. Başka bir program bu kapıyı tutuyorsa panel bağlantı uyarısı gösterir ve teslimat işler kaybolmadan durur. Başka kapıyla kendi paketini derle (aşağıya bak).
+- Konu ve çekme isteği bildirimleri tam desteklenir. Öteki bildirim türleri özet olarak gelir.
+- Ajan bir işi açtıktan sonra bırakır ya da süresini doldurursa iş incelemeye düşer. Panel bunu gösterir ama henüz yeniden sıraya koyamaz.
+
+## Geliştirme
+
+Node.js 24 ve Linux gerekir; derleme ve sınama betikleri Orca komut aracını `orca-ide` adıyla çağırır.
+
+```sh
+npm run kapi    # doğrulama, sınamalar, Orca sınamaları ve gizlilik taraması
+npm run paket   # dist/github-wake içine kurulabilir paket derler
+orca-ide plugin install dist/github-wake
+```
+
+Derleyici ilk seferde boş bir yerel kapı seçer ve veri klasöründeki `mcp-port` dosyasına kaydeder; sonraki derlemeler onu kullanır. `--new-port` başka bir boş kapı, `--port <n>` belirli bir kapı, `--out <klasör>` başka bir çıktı klasörü seçer. Başka bir veri klasörü için hem derlemede hem Orca ortamında mutlak bir `GITHUB_WAKE_DATA_DIR` ver. Kapıyı değiştirdikten sonra yeni ajan oturumları aç.
+
+Günlük: `orca-ide plugin logs local.github-wake` her satıra bir JSON olayı yazar. Olaylarda talimat metni, bildirim başlığı, soru, yanıt ya da bitiş notu bulunmaz.
+
+## Lisans
+
+[MIT](LICENSE)

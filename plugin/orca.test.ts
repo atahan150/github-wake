@@ -752,6 +752,17 @@ test('focus_panel: scopes repository sections, events and open questions', async
       data.focused_repos = []
       await panel.post('changed', null)
       assert.equal(panel.find({ type: 'Collapsible' }), null)
+      assert.deepEqual(asked, { repos: [] })
+      const noRepos = { type: 'EmptyState', label: tr ? 'Bu klasörde gösterilecek GitHub deposu yok' : 'No GitHub repositories to show in this folder' }
+      for (const tab of [tr ? /^Abonelikler/ : /^Subscriptions/, tr ? /^Bekleyen/ : /^Pending/]) {
+        await panel.press({ type: 'Button', text: tab })
+        assert.ok(panel.find(noRepos))
+        assert.equal(panel.find({ type: 'ListItem' }), null)
+        await panel.press(all)
+        assert.equal(panel.find(noRepos), null)
+        assert.ok(panel.find({ type: 'ListItem' }))
+        await panel.press(focused)
+      }
       data.focused_repos = null
       await panel.post('changed', null)
       assert.equal(panel.find(choice), null)

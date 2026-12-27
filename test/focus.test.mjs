@@ -94,9 +94,9 @@ test('scan_skips_and_caps', async t => {
   assert.ok(reads >= 1996 && reads <= 1999)
 })
 
-test('no_repos_null', async t => {
+test('no_repos_empty: a known folder without repositories scopes the panel to nothing', async t => {
   const ctx = fixture(t)
   ctx.platform = platform()
   ctx.host.call = async () => ({ truncated: false, workspaces: [{ id: 'w', hostId: 'local', path: dirname(ctx.path) }] })
-  assert.equal(await focus.focusedRepos(ctx, { workspaceId: 'w' }), null)
+  assert.deepEqual(await focus.focusedRepos(ctx, { workspaceId: 'w' }), [])
 })

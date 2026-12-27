@@ -6,6 +6,7 @@ import {
 import { panelText, problemMessages } from './i18n.mjs'
 
 const wakeLimits = ['5', '10', '20', '30', 'none']
+const feedbackModes = ['ask', 'open', 'off'] as const
 
 type Labels = ReturnType<typeof panelText>
 const migrationFields = ['subscriptions', 'playbook_versions', 'jobs', 'events'] as const
@@ -17,7 +18,8 @@ type HistoryEvent = {
   }
   provider?: string | null
 }
-type Settings = { mode: 'observe' | 'active'; close: 'read' | 'done'; locale: 'en' | 'tr' }
+type Settings = { mode: 'observe' | 'active'; close: 'read' | 'done'; locale: 'en' | 'tr'
+  wake_limit: string; feedback: (typeof feedbackModes)[number] }
 type Target = { target_id: string; provider: string; state: string; needs_review: boolean; wake_count: number; title?: string | null }
 type Job = { reason?: string; job_id: string; title: string; supported: boolean; subject_type: string; web_url: string | null;
   state: string; updated_at: string; expires_at: number | null; lease_target_id?: string | null; close_state: string }
@@ -578,6 +580,10 @@ function Preferences({ data, labels, waiting }: { data: View; labels: Labels; wa
       options={wakeLimits.map(value => ({ value, label: value === 'none' ? labels.wakeUnlimited : value }))}
       onChange={wake_limit => { if (wakeLimits.includes(wake_limit)) void configure({ wake_limit }) }} />
     <Text muted size="xs">{labels.wakeLimitHint}</Text>
+    <Select label={labels.feedback} value={settings.feedback} disabled={waiting}
+      options={feedbackModes.map(value => ({ value, label: labels.feedbackModes[value] }))}
+      onChange={value => { const feedback = feedbackModes.find(mode => mode === value); if (feedback) void configure({ feedback }) }} />
+    <Text muted size="xs">{labels.feedbackHint}</Text>
     <Subscribers data={data} labels={labels} />
     <Collapsible title={labels.details} defaultOpen={data.preview?.detailsOpen === true}>
       <KeyValue items={[

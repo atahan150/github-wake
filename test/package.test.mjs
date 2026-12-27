@@ -35,7 +35,8 @@ test('package_allowlist: validates only the selected sources at the chosen port 
   assert.ok(!manifest.capabilities.some(({ kind }) => kind === 'terminal:send'))
   assert.deepEqual(manifest.contributes.mcpServers, [{ name: 'github_wake', url: result.url }])
   assert.equal(manifest.contributes.settings.find(({ key }) => key === 'mode').default, 'observe')
-  assert.deepEqual(manifest.contributes.settings.map(({ key }) => key), ['mode', 'close', 'locale', 'wake_limit'])
+  assert.deepEqual(manifest.contributes.settings.map(({ key }) => key), ['mode', 'close', 'locale', 'wake_limit', 'feedback'])
+  assert.equal(manifest.contributes.settings.find(({ key }) => key === 'feedback').default, 'ask')
   assert.equal((await import(pathToFileURL(join(out, 'src', 'profile.mjs')).href)).profile, 'installed')
   assert.equal(profile, 'offline')
 })
@@ -252,4 +253,17 @@ test('packaged_guide: ships the current install, permission and port instruction
   }
   assert.match(guide, /^npm run paket\b/m)
   assert.doesNotMatch(guide, /^npm run paket.*--port 0/m)
+})
+
+test('package: refuses a default that lets agents post without asking', async t => {
+  const { out, machine } = target(t)
+  const read = (path, encoding) => {
+    const source = readFileSync(path, encoding)
+    if (basename(path) !== 'orca-plugin.json') return source
+    const definition = JSON.parse(source)
+    definition.contributes.settings.find(({ key }) => key === 'feedback').default = 'open'
+    return JSON.stringify(definition)
+  }
+  await assert.rejects(build({ out }, { machine, read }), /unsafe_package_defaults/)
+  assert.equal(existsSync(out), false)
 })

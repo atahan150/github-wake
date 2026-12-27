@@ -18,7 +18,7 @@ const pending = { repo_id: '32', repo: 'örnek-ekip/siparisler', subscription: n
 ] }
 const savedOnly = { repo_id: '33', repo: 'örnek-ekip/bildirim-kilavuzu', subscription: null, playbook: book, jobs: [] }
 const empty = {
-  settings: { mode: 'observe', close: 'read', locale: 'tr' },
+  settings: { mode: 'observe', close: 'read', locale: 'tr', wake_limit: '10', feedback: 'ask' },
   now, focused_repos: null, scan, connection: 'ready', delivery_error: null,
   targets: [], choices: [], repositories: [], questions: []
 }

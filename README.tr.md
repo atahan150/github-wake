@@ -14,6 +14,7 @@ Orca bu eklentiyi "tam erişimli" gösterir, çünkü eklenti kendi arka plan s�
 - Senin mevcut `gh` girişini kullanır. Anahtar (token) istemez, saklamaz, göndermez.
 - GitHub'dan okur: bildirimleri ve bildirimin gösterdiği konuyu ya da çekme isteğini.
 - GitHub'a yalnız tek bir şey yazar: ajan işi bitirince o bildirimi okundu (Ayarlar'da seçersen tamamlandı) olarak işaretler. Yorum yazmaz, kod göndermez, birleştirmez, etiket eklemez, hiçbir şeyi kapatmaz.
+- Ajan GitHub Wake'in kendisinde bir sorun görürse ya da aklına bir fikir gelirse bildirim taslağı hazırlar. Ajana metni genel yazması söylenir: okuyan kişi sorunun kimin projesinde yaşandığını anlayamamalıdır. Eklenti metni ayıklamaz. Eklenti taslağı göndermez: benzer kaydı ajanın arar ve bu depoya senin `gh` girişinle gönderir. Varsayılan ayarda bunu ancak sen metni onaylayınca yapar.
 - Orca üzerinden yerel bir ajan terminaline kısa bir uyandırma mesajı gönderir.
 - Ajanları yalnız `127.0.0.1` üzerinden dinler, başka makineler erişemez.
 - İş sırasını, abonelikleri ve geçmişi senin makinendeki yerel bir veritabanında tutar. Başka hiçbir yere bir şey göndermez.
@@ -54,7 +55,8 @@ Sonra:
 1. Orca'nın sağ kenar çubuğunda **GitHub Wake** panelini aç. Windows'ta eklenti ancak panel bir kez açılınca başlayabilir. Panel İngilizce açılır; **Settings → Language** altından Türkçeyi seçebilirsin. Aşağıdaki adlar Türkçe paneldekilerdir.
 2. **Ayarlar → Ayrıntılar** bölümüne bak: GitHub hesabın ve yerel bağlantı görünmeli.
 3. Eklenti izleme modunda başlar: GitHub'ı tarar, işleri listeler ama kimseyi uyandırmaz. Sıra doğru görünüyorsa sağ üstteki ▷ düğmesine (**Teslimi sürdür**) bas; durum Duraklatıldı'dan Çalışıyor'a döner. Basana kadar hiçbir ajan uyandırılmaz.
-4. Yeni bir ajan oturumu aç ki ajan `github_wake` araçlarını görsün.
+4. **Ayarlar → GitHub Wake için öneriler** bölümünde, ajanlar eklentide bir sorun görünce ne yapsın seç: **Önce bana sor** (varsayılan), **Sormadan aç** ya da **Kapalı**. Bildirimler GitHub kaydıdır ve herkese açık olabilir; metin ayıklanmaz. Gizli projelerde çalışıyorsan varsayılanı değiştirme.
+5. Yeni bir ajan oturumu aç ki ajan `github_wake` araçlarını görsün.
 
 Sonradan güncellemek için:
 
@@ -62,11 +64,11 @@ Sonradan güncellemek için:
 orca plugin update atahan150.github-wake
 ```
 
-Yeni izin istemeyen bir güncelleme onayını korur.
+Orca güncellemeden sonra yeniden onay isteyebilir. Onaylayana kadar eklenti çalışmaz.
 
 ### Ajan becerisi
 
-İsteğe bağlı. Eklenti ajanlara talimatlarını zaten araç bağlantısı üzerinden verir. Ek yönlendirme için bu depodaki [`skill/github-wake`](skill/github-wake) klasöründe (kurulan eklentide yoktur) ajanlar için kısa bir kullanım kılavuzu var. Bu klasörü ajanının beceri klasörüne kopyala; örneğin Claude Code için `~/.claude/skills/github-wake`. Ajan böylece araçları ne zaman ve nasıl kullanacağını bilir. Araç açıklamaları panelin dilini izler.
+İsteğe bağlı. Eklenti ajanlara talimatlarını zaten araç bağlantısı üzerinden verir. Ek yönlendirme için bu depodaki [`skill/github-wake`](skill/github-wake) klasöründe (kurulan eklentide yoktur) ajanlar için kısa bir kullanım kılavuzu var ([İngilizcesi](skill/en/github-wake)). Bu klasörü ajanının beceri klasörüne kopyala; örneğin Claude Code için `~/.claude/skills/github-wake`. Ajan böylece araçları ne zaman ve nasıl kullanacağını bilir. Araç açıklamaları panelin dilini izler.
 
 ### Antigravity
 
@@ -94,7 +96,7 @@ Kendi yorumların ajanı uyandırmaz. Etiket eklemek gibi kendi yaptığın baş
 - **Bekleyen**: işi olan ama abonesi olmayan depolar.
 - **Olaylar**: son 50 olay. **Taramaları göster** sıradan taramaları da ekler, **Yalnız hatalar** hataları gösterir.
 - Üstteki soru sayısı açık soruları açar; soruyu başka bir canlı oturuma devredebilirsin.
-- **Ayarlar**: dil (İngilizce ya da Türkçe), GitHub kapanışı (okundu ya da tamamlandı), ajan başına saatlik uyandırma sınırı, gizlenen depolar.
+- **Ayarlar**: dil (İngilizce ya da Türkçe), GitHub kapanışı (okundu ya da tamamlandı), ajan başına saatlik uyandırma sınırı, GitHub Wake için öneriler (önce sor, sormadan aç ya da kapalı), gizlenen depolar.
 - Sağ üstteki ⏸ düğmesi (**Teslimi duraklat**) izleme moduna döndürür.
 
 Odaktaki çalışma alanı bilinen bir GitHub deposuysa listeler varsayılan olarak **Bu proje**yi gösterir; hepsi için **Tüm depoları göster**'i seç. Tarama ve teslimat her zaman bütün depoları kapsar.

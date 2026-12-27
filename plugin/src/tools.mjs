@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { closeThread } from './close.mjs'
 import { detail } from './detail.mjs'
+import { feedbackDraft } from './feedback.mjs'
 import { instructions } from './instructions.mjs'
 import { finishLocal, release, renew, requireLease, take } from './leases.mjs'
 import { subscribe, subscriptions, unsubscribe } from './ownership.mjs'
@@ -52,9 +53,10 @@ const actions = {
 function requireActive(ctx, name) {
   // Local playbooks stay available when an unreachable GitHub pauses delivery.
   const needsDelivery = name !== 'playbook_get' && name !== 'playbook_set'
-  if (ctx.settings.mode !== 'active' || (needsDelivery && ctx.canDeliver?.() === false)) {
-    throw new Error('inactive_mode')
-  }
+  if (ctx.settings.mode !== 'active') throw new Error('inactive_mode')
+  activeAccount(ctx.db)
+  // Active mode with GitHub or the local connection briefly unavailable is a temporary pause, not observation.
+  if (needsDelivery && ctx.canDeliver?.() === false) throw new Error('delivery_paused')
 }
 
 async function change(ctx, name, input, fingerprint) {
@@ -131,7 +133,9 @@ export function tools(ctx) {
       return { target_id, provider, mode: ctx.settings.mode }
     }
     const { target_id: targetId } = input
-    await current(ctx, targetId)
+    const { provider } = await current(ctx, targetId)
+    // Problems are reported while things are broken, so a draft needs neither delivery nor an account.
+    if (name === 'feedback_draft') return feedbackDraft(ctx, input, provider)
     if (Object.hasOwn(actions, name)) return changedOnce(ctx, name, input)
     if (name === 'playbook_get') {
       requireActive(ctx, name)

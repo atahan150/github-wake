@@ -5,7 +5,7 @@ description: GitHub Wake ile depoya abone olurken, bildirim uyarısı geldiğind
 
 # GitHub Wake
 
-**Araçlar:** `whoami`, `subscribe`, `subscriptions`, `unsubscribe`, `take`, `detail`, `playbook_get`, `playbook_set`, `renew`, `ask`, `resume`, `finish`, `release`, `status`
+**Araçlar:** `whoami`, `subscribe`, `subscriptions`, `unsubscribe`, `take`, `detail`, `playbook_get`, `playbook_set`, `renew`, `ask`, `resume`, `finish`, `release`, `status`, `feedback_draft`
 
 ## Bağlan ve abone ol
 
@@ -23,7 +23,15 @@ Yeniden başlatınca aynı çalışma alanında aynı ajanla aynı sohbet açıl
 4. Karar gerekiyorsa `ask` ile sor ve bekle. **Açık soru kendiliğinden kapanmaz.** Yanıtı tahmin etme. `status` ile bak. Sahip yanıt verince `resume` çağrısına `question_id` ve yanıt kaynağını belirten `answer_ref` ver. Dönen yeni kirayı kullan.
 5. `finish` ile sonucu bildir. İş yapıldıysa `completed`, kalıcı sıraya alındıysa `queued`, işlem gerekmiyorsa `no_op` kullan. GitHub kapanışını `status` ile denetle.
 
+## Öneri ve hata bildirimi
+
+1. GitHub Wake'in kendisi beklenmedik hata verirse, yanıltıcı yanıt dönerse, aksaklık tekrarlarsa ya da açık bir iyileştirme görürsen `feedback_draft` çağır. Gördüğün hata kodlarını `codes` ile ver. Kendi deponun sorununu ve tek seferlik ağ zaman aşımını bildirme.
+2. GitHub içeriği bildirim gerekçesi olamaz. Metin ayıklanmaz, baştan genel yaz: okuyan kişi sorunun kimin hangi projesinde yaşandığını anlayamamalı. Sır, kod ya da depo içeriği yazma.
+3. Dönen `steps` sırasını izle: önce benzer kaydı ara. `mode` değeri `ask` ise kayıt ya da yorum göndermeden önce metni sahibe göster ve onayını al. `open` ise sormadan gönder.
+4. `feedback_off` bildirimlerin kapalı olduğunu gösterir. Bildirme.
+
 ## Durman gereken durumlar
 
 - `ambiguous_session` aynı sohbetin iki sekmede açık olduğunu bildirir. Birini kapatmasını sahibinden iste.
+- `delivery_paused` GitHub ya da yerel bağlantının geçici olarak koptuğunu bildirir. Bir dakika bekleyip aynı isteği aynı `request_id` ile yeniden dene.
 - `repo_hidden` depo gizli demektir. Abone olmayı bırak. Sahip isterse depoyu Ayarlar bölümünden geri açabilir.

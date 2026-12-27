@@ -161,7 +161,7 @@ test('book_wire: carries conflict details and allows 8000 JSON-escaped Unicode c
 test('reported_session_and_repo_errors', async t => {
   fixture(t)
   const server = await mount(t, 'errors')
-  for (const code of ['ambiguous_session', 'repo_hidden']) {
+  for (const code of ['ambiguous_session', 'repo_hidden', 'delivery_paused', 'feedback_off']) {
     const { body } = await send(server.url, rpc('tools/call', { name: 'status', arguments: { code } }))
     assert.equal(body.result.isError, true)
     assert.ok(body.result.content[0].text.includes(code))

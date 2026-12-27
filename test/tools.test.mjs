@@ -47,12 +47,12 @@ function add(ctx, id = '21') {
   } })])[0]
 }
 
-test('tools: advertises the 14 tools with matching strict input schemas and work instructions', async () => {
+test('tools: advertises the 15 tools with matching strict input schemas and work instructions', async () => {
   const { list, call } = tools({ settings: { locale: 'tr' } })
   const specs = list()
   assert.deepEqual(specs.map(row => row.name), [
     'whoami', 'subscribe', 'playbook_get', 'playbook_set', 'subscriptions', 'unsubscribe', 'take', 'detail',
-    'renew', 'ask', 'resume', 'finish', 'release', 'status'
+    'renew', 'ask', 'resume', 'finish', 'release', 'status', 'feedback_draft'
   ])
   assert.match(specs[0].description, /sahibinin bu oturuma veya görev tanımına verdiği talimat/i)
   assert.deepEqual(specs.find(row => row.name === 'status').inputSchema.required, ['target_id', 'job_id'])
@@ -120,6 +120,11 @@ test('tools: rejects another target, an old lease, a replaced session and observ
     { state: 'bekliyor' })
   await call('take', { ...a, request_id: 'take2' })
   await assert.rejects(call('renew', { ...a, job_id, lease_id, request_id: 'renew' }), /invalid_lease/)
+  ctx.canDeliver = () => false
+  await assert.rejects(call('take', { ...a, request_id: 'take3' }), /delivery_paused/)
+  ctx.db.prepare('UPDATE scan SET frozen=1').run()
+  await assert.rejects(call('take', { ...a, request_id: 'take3' }), /account_frozen/)
+  ctx.db.prepare('UPDATE scan SET frozen=0').run()
   ctx.settings.mode = 'observe'
   await assert.rejects(call('take', { ...a, request_id: 'take3' }), /inactive_mode/)
   assert.equal((await call('subscriptions', { ...a, cursor: null })).items.length, 1)
@@ -261,4 +266,40 @@ test('page_books: each page carries its unique repository playbooks and legacy g
   assert.equal(detail.playbook, null)
   assert.equal(detail.hint, second.playbooks[32].hint)
   assert.deepEqual((await call('take', { ...a, request_id: 'three' })).playbooks, {})
+})
+
+test('feedback_tool: drafts locally in any delivery state and respects the off setting', async t => {
+  const { ctx, call, a } = await setup(t)
+  const draft = { ...a, kind: 'bug', summary: 'Wake arrives twice', details: 'The same wake arrived two times.' }
+  let runs = 0
+  ctx.platform = { run: async () => { runs++; return { exit: 0, stdout: '1.4.314' } } }
+  ctx.api.request = () => assert.fail('unexpected GitHub request')
+  ctx.api.account = () => assert.fail('unexpected GitHub request')
+  ctx.settings.mode = 'observe'
+  ctx.canDeliver = () => false
+  ctx.db.prepare('UPDATE scan SET frozen=1').run()
+  const requests = () => ctx.db.prepare('SELECT count(*) AS n FROM tool_requests').get().n
+  const before = requests()
+  const reply = await call('feedback_draft', { ...draft, codes: ['tool_failed'] })
+  assert.deepEqual(Object.keys(reply), ['repo', 'mode', 'title', 'body', 'steps'])
+  assert.match(reply.body, /- Agent: codex/)
+  assert.equal(requests(), before)
+  for (const codes of [['../x'], ['Tool_failed'], Array(11).fill('tool_failed')]) {
+    await assert.rejects(call('feedback_draft', { ...draft, codes }), /invalid_input/)
+  }
+  await assert.rejects(call('feedback_draft', { ...draft, summary: 'a'.repeat(121) }), /invalid_input/)
+  await assert.rejects(call('feedback_draft', { ...draft, details: 'a'.repeat(4001) }), /invalid_input/)
+  await assert.rejects(call('feedback_draft', { ...draft, kind: 'other' }), /invalid_input/)
+  await assert.rejects(call('feedback_draft', { ...draft, target_id: 'unknown' }), /offline/)
+  ctx.settings.feedback = 'off'
+  await assert.rejects(call('feedback_draft', draft), /feedback_off/)
+  await assert.rejects(call('feedback_draft', { ...draft, target_id: 'unknown' }), /offline/)
+  assert.equal(runs, 1)
+})
+
+test('feedback_tool: works before a GitHub account is known', async t => {
+  const { ctx, call, a } = await setup(t)
+  ctx.db.exec('PRAGMA foreign_keys=OFF; DELETE FROM scan')
+  ctx.platform = { run: async () => ({ exit: 0, stdout: '1.4.314' }) }
+  assert.equal((await call('feedback_draft', { ...a, kind: 'improvement', summary: 'Idea', details: 'An idea.' })).mode, 'ask')
 })

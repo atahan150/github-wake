@@ -9,7 +9,7 @@ import { assertPrivate } from './privacy.mjs'
 
 const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)))
 const sourceNames = [
-  'close.mjs', 'detail.mjs', 'echo.mjs', 'events.mjs', 'focus.mjs', 'github.mjs', 'i18n.mjs', 'instructions.mjs', 'leases.mjs', 'mcp.mjs',
+  'close.mjs', 'detail.mjs', 'echo.mjs', 'events.mjs', 'feedback.mjs', 'focus.mjs', 'github.mjs', 'i18n.mjs', 'instructions.mjs', 'leases.mjs', 'mcp.mjs',
   'migration.mjs', 'ownership.mjs', 'panel.tsx', 'platform.mjs', 'playbooks.mjs', 'poll.mjs', 'profile.mjs', 'questions.mjs', 'queue.mjs',
   'sender.mjs', 'hidden.mjs', 'merge-targets.mjs', 'store.mjs', 'targets.mjs', 'tool-specs.mjs', 'tool-state.mjs', 'tools.mjs', 'view.mjs',
   'wake.mjs', 'worker.mjs'
@@ -78,8 +78,8 @@ export async function build({ out = 'dist/github-wake', port, newPort = false } 
   }
   const portNumber = await choosePort(machine, port, saved.preferred, newPort)
   const definition = manifest(JSON.parse(fileText('plugin/orca-plugin.json', read)), portNumber)
-  const mode = definition.contributes.settings.find(({ key }) => key === 'mode')
-  if (mode?.default !== 'observe') throw new Error('unsafe_package_defaults')
+  const initial = name => definition.contributes.settings.find(({ key }) => key === name)?.default
+  if (initial('mode') !== 'observe' || initial('feedback') !== 'ask') throw new Error('unsafe_package_defaults')
 
   const files = [
     { path: 'README.md', text: fileText('README.md', read) },

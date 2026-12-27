@@ -25,6 +25,10 @@ async function finished(t) {
   return { ctx, job_id }
 }
 
+function withComment(row, comment) {
+  return { ...row, subject: { ...row.subject, latest_comment_url: 'https://api.github.com/repos/org/example/issues/comments/' + comment } }
+}
+
 function requests(t, ctx, ...replies) {
   const calls = []
   const methods = replies.map(([method]) => method)
@@ -229,4 +233,41 @@ test('close: a newer finished version gets its own attempt after an older write'
   const newer = closeThread(ctx, job.job_id)
   unblock.resolve(apiResponse(event(2)))
   assert.deepEqual(await Promise.all([older, newer]), ['deferred', 'confirmed'])
+})
+
+test('close: our own comment found while closing is an echo, not new work', async t => {
+  const { ctx, job_id } = await finished(t)
+  const calls = []
+  const own = { id: 5, user: { id: 11 }, created_at: '2026-01-01T10:01:40Z' }
+  const replies = [
+    apiResponse(withComment(event(2), 5)), apiResponse(own), apiResponse(null, 205),
+    apiResponse(withComment(event(2, { unread: false }), 5))
+  ]
+  ctx.api.request = async (method, path) => { calls.push([method, path]); return replies.shift() }
+  assert.equal(await closeThread(ctx, job_id), 'confirmed')
+  assert.deepEqual(calls, [
+    ['GET', endpoint], ['GET', '/repos/org/example/issues/comments/5'], ['PATCH', endpoint], ['GET', endpoint]
+  ])
+  assert.deepEqual(jobs(ctx).map(row => [row.state, row.close_state]), [['tamam', 'confirmed']])
+  const types = ctx.db.prepare("SELECT type FROM events WHERE type IN ('kendi_yorumu','bildirim_geldi')").all()
+  assert.deepEqual(types.map(row => row.type).sort(), ['bildirim_geldi', 'kendi_yorumu'])
+})
+
+test('close: a comment by someone else found while closing still becomes new work', async t => {
+  const { ctx, job_id } = await finished(t)
+  const other = { id: 6, user: { id: 99 }, created_at: '2026-01-01T10:01:40Z' }
+  const replies = [apiResponse(withComment(event(2), 6)), apiResponse(other)]
+  ctx.api.request = async () => replies.shift()
+  assert.equal(await closeThread(ctx, job_id), 'deferred')
+  assert.deepEqual(jobs(ctx).map(row => row.state), ['tamam', 'bekliyor'])
+})
+
+test('close: stopping during the echo lookup leaves the closure unresolved instead of failing', async t => {
+  const { ctx, job_id } = await finished(t)
+  const stop = new AbortController()
+  ctx.signal = stop.signal
+  const replies = [apiResponse(withComment(event(2), 5)), () => { stop.abort(); throw new Error('aborted') }]
+  ctx.api.request = async () => { const reply = replies.shift(); return typeof reply === 'function' ? reply() : reply }
+  assert.equal(await closeThread(ctx, job_id), 'uncertain')
+  assert.deepEqual(jobs(ctx).map(row => row.state), ['tamam'])
 })

@@ -1044,3 +1044,22 @@ test('panel_row_warning_tone', async () => {
     assert.ok(row, 'iki sekmede açık ajanın satırı uyarı tonunda')
   } finally { await panel.unmount() }
 })
+
+test('feedback_setting: the owner chooses whether agents ask before posting a suggestion', async () => {
+  for (const [locale, label, off] of [['en', 'Suggestions about GitHub Wake', 'Off'], ['tr', 'GitHub Wake için öneriler', 'Kapalı']]) {
+    const data = bookData(locale)
+    const sent: unknown[] = []
+    const host = mockHost({ requests: { summary: () => ({ ...data, settings: { ...defaultSettings, locale },
+      preview: { previewId: 1, section: 'settings' } }), events: emptyEvents,
+      configure: (input: unknown) => { sent.push(input); return { ...defaultSettings, locale } } } })
+    const panel = await mount(postPanel, { host })
+    try {
+      const select = panel.find({ type: 'Select', label })
+      assert.equal(select?.props.value, 'ask')
+      assert.deepEqual(select?.props.options.map(o => o.value), ['ask', 'open', 'off'])
+      assert.equal(select?.props.options[2].label, off)
+      await panel.select({ type: 'Select', label }, 'off')
+      assert.deepEqual(sent, [{ feedback: 'off' }])
+    } finally { await panel.unmount() }
+  }
+})

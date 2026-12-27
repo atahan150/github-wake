@@ -8,13 +8,15 @@ import { subjectLocation } from './queue.mjs'
 import { activeAccount, transaction } from './store.mjs'
 import { identify, sameSession, snapshot } from './targets.mjs'
 
-export const defaultSettings = { mode: 'observe', close: 'read', locale: 'en', wake_limit: '10' }
+export const defaultSettings = { mode: 'observe', close: 'read', locale: 'en', wake_limit: '10', feedback: 'ask' }
 export const wakeLimits = ['5', '10', '20', '30', 'none']
+export const feedbackModes = ['ask', 'open', 'off']
 const settingsRules = {
   mode: value => value === 'observe' || value === 'active',
   close: value => value === 'read' || value === 'done',
   locale: value => value === 'en' || value === 'tr',
-  wake_limit: value => wakeLimits.includes(value)
+  wake_limit: value => wakeLimits.includes(value),
+  feedback: value => feedbackModes.includes(value)
 }
 
 export function readSettings(values, fallback = defaultSettings) {

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "github-wake",
   "name": "GitHub Wake",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "engines": {
     "orca": ">=1.4.314"
   },
@@ -72,6 +72,22 @@
           "20",
           "30",
           "Unlimited"
+        ]
+      },
+      {
+        "key": "feedback",
+        "title": "Suggestions about GitHub Wake",
+        "type": "string",
+        "default": "ask",
+        "enum": [
+          "ask",
+          "open",
+          "off"
+        ],
+        "enumLabels": [
+          "Ask me first",
+          "Open without asking",
+          "Off"
         ]
       }
     ],

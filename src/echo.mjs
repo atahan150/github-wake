@@ -63,9 +63,11 @@ export async function selfEchoes(ctx, threads, account, signal) {
         if (signal?.aborted) throw cause
         continue
       }
+      // A scan and a closure can check the same echo at once; only the first records it.
+      const known = cache.get(key) === true
       if (cache.size >= limit) cache.delete(cache.keys().next().value)
       cache.set(key, echo)
-      if (echo) {
+      if (echo && !known) {
         const job = { thread_id: String(thread.id), repo: thread.repository.full_name }
         transaction(db, () => recordEvent(ctx, 'kendi_yorumu', { at: ctx.now(), job }))
       }

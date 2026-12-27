@@ -3,7 +3,7 @@ import { closeLocal } from './platform.mjs'
 const versions = ['2025-11-25', '2025-06-18', '2025-03-26']
 const maxBody = 112 * 1024
 const reportedErrors = new Set([
-  'ambiguous_session', 'repo_hidden', 'offline', 'invalid_identity', 'inactive_mode', 'account_missing', 'account_frozen',
+  'ambiguous_session', 'repo_hidden', 'offline', 'invalid_identity', 'inactive_mode', 'delivery_paused', 'feedback_off', 'account_missing', 'account_frozen',
   'invalid_input', 'invalid_cursor', 'invalid_lease', 'stale_subscription', 'ambiguous_repo',
   'request_conflict', 'repo_unavailable', 'invalid_request', 'question_closed', 'question_owner', 'job_owner',
   'playbook_required', 'playbook_exists', 'playbook_conflict', 'playbook_locked_during_job'

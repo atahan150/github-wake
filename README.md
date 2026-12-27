@@ -14,6 +14,7 @@ Orca shows this plugin as having full access, because it runs its own background
 - Uses your existing `gh` login. It does not ask for, store or send a token.
 - Reads from GitHub: notifications, plus the issue or pull request a notification points to.
 - Writes to GitHub only one thing: after an agent finishes a job, it marks that notification as read (or as done, if you choose so in Settings). It never comments, pushes, merges, labels or closes anything.
+- Drafts reports about GitHub Wake itself when an agent notices a problem or has an idea. Agents are told to write in general terms, so that a reader cannot tell whose project it happened in; the plugin does not filter the text. The plugin never posts it: your agent searches for a similar issue and posts to this repository with your `gh` login, by default only after you approve the text.
 - Sends a short wake-up message to a local agent terminal through Orca.
 - Listens for agents only on `127.0.0.1`, so other machines cannot reach it.
 - Keeps its queue, subscriptions and history in a local database on your machine. Nothing is sent anywhere else.
@@ -54,7 +55,8 @@ Then:
 1. Open the **GitHub Wake** panel in Orca's right sidebar. On Windows the plugin may only start after you open the panel once. The panel starts in English; switch to Turkish under **Settings → Language** if you like.
 2. Check **Settings → Details**: your GitHub account and the local connection should be shown.
 3. The plugin starts in observation: it scans GitHub and lists work, but wakes nobody. When the queue looks right, press the ▷ button at the top right (**Resume delivery**); the status changes from Paused to Running. Until then no agent is woken.
-4. Start a new agent session so the agent sees the `github_wake` tools.
+4. In **Settings → Suggestions about GitHub Wake**, choose what agents do when they notice a problem with the plugin: **Ask me first** (default), **Open without asking** or **Off**. Reports are GitHub issues and can be public, and the text is not filtered, so keep the default if you work with confidential projects.
+5. Start a new agent session so the agent sees the `github_wake` tools.
 
 To update later:
 
@@ -62,11 +64,11 @@ To update later:
 orca plugin update atahan150.github-wake
 ```
 
-An update that asks for no new access keeps your approval.
+Orca may ask you to approve an update again. The plugin does not run until you do.
 
 ### Agent skill
 
-Optional. The plugin already gives agents their instructions through the tool connection. For extra guidance, the [`skill/github-wake`](skill/github-wake) folder in this repository (not included in the installed plugin) holds a short guide for agents. Copy it into your agent's skills folder, for example `~/.claude/skills/github-wake` for Claude Code. The agent then knows when and how to use the tools. The guide is currently in Turkish; the tool descriptions themselves follow the panel language.
+Optional. The plugin already gives agents their instructions through the tool connection. For extra guidance, the [`skill/en/github-wake`](skill/en/github-wake) folder in this repository (not included in the installed plugin) holds a short guide for agents. Copy it into your agent's skills folder, for example `~/.claude/skills/github-wake` for Claude Code. The agent then knows when and how to use the tools. A [Turkish version](skill/github-wake) is included too. The tool descriptions follow the panel language.
 
 ### Antigravity
 
@@ -94,7 +96,7 @@ Your own comments do not wake the agent. Other actions you take yourself, such a
 - **Pending**: repositories with waiting work but no subscriber.
 - **Events**: the latest 50 events. **Show scans** includes routine scans, **Only errors** shows failures.
 - The question count at the top opens open questions; you can hand them to another live session.
-- **Settings**: language (English or Turkish), GitHub closure (mark as read or done), wake limit per agent per hour, hidden repositories.
+- **Settings**: language (English or Turkish), GitHub closure (mark as read or done), wake limit per agent per hour, suggestions about GitHub Wake (ask first, open without asking or off), hidden repositories.
 - The ⏸ button at the top right (**Pause delivery**) returns to observation.
 
 When the focused workspace is a known GitHub repository, the lists show **This project** by default; choose **Show all repositories** for everything. Scanning and delivery always cover all repositories.

@@ -7,6 +7,7 @@ const filter = { type: 'array', maxItems: 50, items: token }
 const playbookText = { type: 'string', minLength: 20, maxLength: 8000 }
 const positive = { type: 'integer', minimum: 1 }
 const target = { target_id: token }
+const errorCode = { type: 'string', pattern: '^[a-z][a-z_]{1,40}$' }
 const mutation = { ...target, request_id: token }
 const lease = { job_id: token, lease_id: token }
 
@@ -43,7 +44,11 @@ export const specs = {
     { ...mutation, ...lease, reason: { ...token, maxLength: 1024 } })],
   status: ['Read job, question and closure status. Set include_events for recent activity.',
     'İşin, sorunun ve kapanışın durumunu gör. Son hareketler için include_events kullan.', object(
-    { ...target, job_id: token }, { include_events: { type: 'boolean' } })]
+    { ...target, job_id: token }, { include_events: { type: 'boolean' } })],
+  feedback_draft: ['Draft a report about GitHub Wake itself, a problem or an idea. Write in general terms: a reader must not be able to tell whose project it happened in. Posts nothing; follow the returned steps.',
+    'GitHub Wake’in kendisiyle ilgili bir sorun ya da fikir için bildirim taslağı hazırla. Genel yaz: okuyan kişi sorunun kimin hangi projesinde yaşandığını anlayamamalı. Bir şey göndermez; dönen adımları izle.',
+    object({ ...target, kind: { type: 'string', enum: ['bug', 'improvement'] }, summary: { ...token, maxLength: 120 },
+      details: { ...token, maxLength: 4000 } }, { codes: { type: 'array', maxItems: 10, items: errorCode } })]
 }
 
 function validValue(schema, value) {
@@ -59,7 +64,7 @@ function validValue(schema, value) {
   }
   return typeof value === 'string' && (schema.minLength == null || value.length >= schema.minLength) &&
     (schema.maxLength == null || value.length <= schema.maxLength) &&
-    (!schema.pattern || /\S/.test(value)) && (!schema.enum || schema.enum.includes(value))
+    (!schema.pattern || new RegExp(schema.pattern, 'u').test(value)) && (!schema.enum || schema.enum.includes(value))
 }
 
 export function checkInput(schema, input) {

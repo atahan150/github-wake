@@ -1,3 +1,4 @@
+import { echoKey, selfEchoes } from './echo.mjs'
 import { recordEvent } from './events.mjs'
 import { githubRetryAt, isRateLimited, rememberGithubWait } from './github.mjs'
 import { isHidden } from './hidden.mjs'
@@ -25,14 +26,23 @@ function matchesId(value, id) {
   return (typeof value === 'string' || Number.isSafeInteger(value)) && String(value) === id
 }
 
-function inspect(ctx, job, response) {
+async function inspect(ctx, job, response) {
   if (response?.status === 404) return 'missing'
   const row = response?.data
   if (response?.status !== 200 || !matchesId(row?.id, job.thread_id) ||
       !matchesId(row?.repository?.id, job.repo_id)) return 'unknown'
   const at = timestamp(row.updated_at)
   if (!at || at < job.updated_at) return 'unknown'
+  // Our own reply moves the thread too; like a scan, closing must not turn that echo into new work.
+  let echo = false
   if (at > job.updated_at) {
+    try {
+      echo = (await selfEchoes(ctx, [row], job.account_id, ctx.signal)).has(echoKey(row))
+    } catch {
+      return 'unknown'
+    }
+  }
+  if (at > job.updated_at && !echo) {
     try {
       ingest(ctx, [row])
       return 'advanced'
@@ -109,7 +119,7 @@ async function runClose(ctx, job, mode) {
   if (verified === 'changed') return job.close_state === 'uncertain' ? 'uncertain' : 'deferred'
   if (verified !== 'match') return outcome('uncertain', job.close_mode, job.close_ack, 'account_unverified')
 
-  const observed = inspect(ctx, job, before)
+  const observed = await inspect(ctx, job, before)
   if (observed === 'advanced') return outcome('deferred', null, 0)
   if (eligibleJob(db, job)?.job_id !== job.job_id) return 'deferred'
   if (job.close_state === 'uncertain' && job.close_mode === 'done') {
@@ -139,7 +149,7 @@ async function runClose(ctx, job, mode) {
 
   const after = await request('GET')
   if (await session() !== 'match') return outcome('uncertain', mode, ack, 'account_unverified')
-  const result = inspect(ctx, job, after)
+  const result = await inspect(ctx, job, after)
   if (result === 'advanced') return outcome('deferred', null, 0)
   if (eligibleJob(db, job)?.job_id !== job.job_id) return outcome('deferred', null, 0)
   if (mode === 'read' && result === 'read') return outcome('confirmed', mode, ack)

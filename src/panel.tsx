@@ -641,7 +641,7 @@ export default function Panel() {
   const rows = active === 'subscriptions' ? subscribed : pending
   const detail = repositories.find(repo => repo.repo_id === read(selectedRepo))
   const title = active === 'subscriptions' ? labels.subscriptions : labels.unsubscribed
-  const empty = active === 'subscriptions' ? labels.noSubscriptions : labels.noUnsubscribed
+  const empty = scope?.length === 0 ? labels.noFolderRepos : active === 'subscriptions' ? labels.noSubscriptions : labels.noUnsubscribed
   return <Box minWidth={0} gap="sm">
     <Header data={data} labels={labels} waiting={waiting} />
     <Segments<Section> label={labels.panelTabs} selected={active} options={[

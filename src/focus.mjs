@@ -34,7 +34,7 @@ async function localWorkspace(host, context) {
 const caches = new WeakMap()
 
 export async function findRepos(root, platform) {
-  if (!identifier(root) || !isAbsolute(root) || !(await stat(root).catch(() => null))?.isDirectory()) return []
+  if (!identifier(root) || !isAbsolute(root) || !(await stat(root).catch(() => null))?.isDirectory()) return null
   const pending = [{ path: '', depth: 0 }]
   const repos = []
   for (const { path, depth } of pending) {
@@ -66,8 +66,7 @@ export async function focusedRepos(ctx, context) {
     if (!cache.has(space.path)) {
       cache.set(space.path, { until: now + 60000, result: findRepos(space.path, ctx.platform) })
     }
-    const repos = await cache.get(space.path).result
-    return repos.length ? repos : null
+    return await cache.get(space.path).result
   } catch {
     return null
   }

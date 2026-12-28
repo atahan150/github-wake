@@ -44,11 +44,14 @@ Inside an Orca terminal, `orca` usually works on every system.
 
 ## Install
 
+This repository is also an Orca plugin catalog. Add it once, then install the plugin from it:
+
 ```sh
-orca plugin install atahan150/github-wake
+orca plugin catalog add atahan150/github-wake
+orca plugin install atahan150.github-wake --catalog https://github.com/atahan150/github-wake
 ```
 
-Orca installs the newest release and stops to ask for approval. It prints the permissions and a command ending in `--approve <fingerprint>`. Read the permissions, then run that command.
+Each command stops to ask for approval. It prints what you are approving and a command ending in `--approve <fingerprint>`. Read it, then run that command.
 
 Then:
 
@@ -58,13 +61,15 @@ Then:
 4. In **Settings → Suggestions about GitHub Wake**, choose what agents do when they notice a problem with the plugin: **Ask me first** (default), **Open without asking** or **Off**. Reports are GitHub issues and can be public, and the text is not filtered, so keep the default if you work with confidential projects.
 5. Start a new agent session so the agent sees the `github_wake` tools.
 
-To update later:
+### Updates
+
+Installed from the catalog, the plugin updates itself while **Update plugins automatically** is on in Orca's Plugins page (the default). Orca checks every 6 hours and installs a release once it has been listed for 12 hours. An update that asks for new access waits for your approval, and the current version keeps running. To update right away:
 
 ```sh
 orca plugin update atahan150.github-wake
 ```
 
-Orca may ask you to approve an update again. The plugin does not run until you do.
+If you installed the plugin before it had a catalog (`orca plugin install atahan150/github-wake`), it does not update by itself. Move it once: note your settings in the panel, run `orca plugin uninstall atahan150.github-wake`, then follow the install steps above. Subscriptions, playbooks and history stay. Settings are reset and the plugin starts in observation again, so set them and press ▷ (**Resume delivery**).
 
 ### Agent skill
 

@@ -44,11 +44,14 @@ Orca'nın kendi terminalinde `orca` genelde her sistemde çalışır.
 
 ## Kurulum
 
+Bu depo aynı zamanda bir Orca eklenti kataloğudur. Bir kez ekle, sonra eklentiyi oradan kur:
+
 ```sh
-orca plugin install atahan150/github-wake
+orca plugin catalog add atahan150/github-wake
+orca plugin install atahan150.github-wake --catalog https://github.com/atahan150/github-wake
 ```
 
-Orca en yeni sürümü kurar ve onay için durur. İzinleri ve sonu `--approve <parmak izi>` ile biten bir komut yazar. İzinleri oku, sonra o komutu çalıştır.
+İki komut da onay için durur. Neyi onayladığını ve sonu `--approve <parmak izi>` ile biten bir komut yazar. Oku, sonra o komutu çalıştır.
 
 Sonra:
 
@@ -58,13 +61,15 @@ Sonra:
 4. **Ayarlar → GitHub Wake için öneriler** bölümünde, ajanlar eklentide bir sorun görünce ne yapsın seç: **Önce bana sor** (varsayılan), **Sormadan aç** ya da **Kapalı**. Bildirimler GitHub kaydıdır ve herkese açık olabilir; metin ayıklanmaz. Gizli projelerde çalışıyorsan varsayılanı değiştirme.
 5. Yeni bir ajan oturumu aç ki ajan `github_wake` araçlarını görsün.
 
-Sonradan güncellemek için:
+### Güncellemeler
+
+Katalogdan kurulan eklenti, Orca'nın Plugins sayfasında **Update plugins automatically** açıkken (varsayılan) kendiliğinden güncellenir. Orca 6 saatte bir bakar ve sürümü 12 saat listede kaldıktan sonra kurar. Yeni izin isteyen güncelleme onayını bekler, o sırada eldeki sürüm çalışmayı sürdürür. Hemen güncellemek için:
 
 ```sh
 orca plugin update atahan150.github-wake
 ```
 
-Orca güncellemeden sonra yeniden onay isteyebilir. Onaylayana kadar eklenti çalışmaz.
+Eklentiyi katalogdan önce kurduysan (`orca plugin install atahan150/github-wake`) kendiliğinden güncellenmez. Bir kez taşı: paneldeki ayarlarını not al, `orca plugin uninstall atahan150.github-wake` çalıştır, sonra yukarıdaki kurulum adımlarını izle. Abonelikler, talimatlar ve geçmiş kalır. Ayarlar sıfırlanır ve eklenti yeniden izleme modunda başlar; ayarları yap ve ▷ düğmesine (**Teslimi sürdür**) bas.
 
 ### Ajan becerisi
 

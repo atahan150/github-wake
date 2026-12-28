@@ -85,8 +85,8 @@ Ajan kendini tanıtır (`whoami`), abone olur (`subscribe`) ve talimatını depo
 1. O depo için bir GitHub bildirimi gelir.
 2. GitHub Wake bir iş kaydeder ve ajan boştayken ona kısa bir uyandırma mesajı gönderir.
 3. Ajan işi alır (`take`), okur (`detail`) ve talimata göre çalışır.
-4. Sana ihtiyacı olursa sorar (`ask`). Soru panelin üstünde görünür ve Orca masaüstü bildirimi gösterir.
-5. Sonucu bildirir (`finish`), GitHub Wake de bildirimi okundu olarak işaretler.
+4. Sana ihtiyacı olursa sorar (`ask`). Soru panelin üstünde görünür ve Orca masaüstü bildirimi gösterir. Açık soru yalnız kendi işini bekletir. Ajan öteki işler ve aynı konudaki yeni yorumlar için yine uyandırılır, devam etmeden önce onları okuması gerekir.
+5. Sonucu bildirir (`finish`), GitHub Wake de konudaki bütün işler bitince bildirimi okundu olarak işaretler.
 
 Kendi yorumların ajanı uyandırmaz. Etiket eklemek gibi kendi yaptığın başka işlemler uyandırabilir.
 

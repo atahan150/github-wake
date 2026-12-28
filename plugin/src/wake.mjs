@@ -14,8 +14,6 @@ function ready(ctx, targetId) {
   if (settings.mode !== 'active' || ctx.canDeliver?.() === false ||
       !db.prepare('SELECT 1 FROM scan WHERE frozen=0').get()) return []
   if (db.prepare('SELECT 1 FROM wake_groups WHERE target_id=?').get(targetId)) return []
-  if (db.prepare(`SELECT 1 FROM questions q JOIN jobs j USING(job_id)
-    WHERE q.target_id=? AND q.resumed_by IS NULL AND j.state='soru_bekliyor'`).get(targetId)) return []
   const { n } = db.prepare('SELECT count(*) AS n FROM wake_attempts WHERE target_id=? AND sent_at>?')
     .get(targetId, ctx.now() - hour)
   const limit = settings.wake_limit === 'none' ? Infinity : Number(settings.wake_limit ?? 10)

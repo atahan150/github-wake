@@ -141,7 +141,7 @@ export function eligible({ db }, targetId, repo = null) {
       AND ${unclaimed} AND ${matchesFilters}
       AND NOT EXISTS (
         SELECT 1 FROM jobs held WHERE held.account_id=j.account_id AND held.thread_id=j.thread_id
-          AND held.state IN ('isleniyor', 'soru_bekliyor', 'inceleme')
+          AND held.state IN ('isleniyor', 'inceleme')
       )
     ORDER BY j.updated_at, j.job_id
   `).all(account, targetId, repo, repo).map(row => ({ ...row }))

@@ -75,7 +75,7 @@ async function launch(t) {
   }
   async function tool(name, input) {
     const result = await rpc('tools/call', { name, arguments: input })
-    if (result.isError) throw new Error(result.content[0].text)
+    if (result.isError) throw Object.assign(new Error(result.content[0].text), { hint: result.content[1]?.text })
     return JSON.parse(result.content[0].text)
   }
   const panel = (name, input) => handlers.get(name)(input)
@@ -118,7 +118,7 @@ async function activateFlow(flow, { close = 'read', unread = false } = {}) {
   return { target, lease: { ...target, job_id, lease_id } }
 }
 
-test('open_question: a restart retains the question, blocks the newer version and resumes before writing', async t => {
+test('open_question: a restart keeps the question, a new comment still wakes the agent and must be read before resuming', async t => {
   const flow = await launch(t)
   const { ctx, remote, panel, tool, warnings, notices } = flow
   const { target, lease } = await activateFlow(flow)
@@ -142,25 +142,45 @@ test('open_question: a restart retains the question, blocks the newer version an
   const snapshot = await panel('summary')
   assert.deepEqual(snapshot.questions.map(row => row.question_id), [question_id])
   assert.deepEqual(snapshot.repositories[0].jobs.map(row => row.state), ['soru_bekliyor', 'bekliyor'])
-  assert.deepEqual((await tool('take', { ...target, request_id: 'question-open' })).jobs, [])
-  assert.deepEqual([warnings.length, remote.writes().length], [1, 0])
+  assert.equal(warnings.length, 1)
+  await ctx.clock.advanceAsync(5_000)
+  assert.equal(warnings.length, 2)
+  const woken = await panel('summary')
+  assert.equal(woken.questions.length, 1)
+  assert.deepEqual(woken.repositories[0].jobs.map(row => row.state), ['soru_bekliyor', 'teslim_edildi'])
   await assert.rejects(tool('resume', {
     target_id: other.target_id, question_id, request_id: 'wrong-resume', answer_ref: 'Example answer'
   }), /question_owner/)
-  const resumed = await tool('resume', { ...target, question_id, request_id: 'resume', answer_ref: 'Example answer' })
+  const answer = { ...target, question_id, request_id: 'resume', answer_ref: 'Example answer' }
+  // Literal words prove that Turkish does not silently fall back to English.
+  const refusedInBoth = async (message, hints) => {
+    for (const [locale, hint] of Object.entries(hints)) {
+      await panel('configure', { locale })
+      await assert.rejects(tool('resume', answer), { message, hint })
+    }
+  }
+  await refusedInBoth('newer_activity', { tr: /^Bu konuda okunmamış yeni gelişme var\./, en: /^This thread has unread new activity\./ })
+  const [{ job_id, lease_id }] = (await tool('take', { ...target, request_id: 'take-new' })).jobs
+  await refusedInBoth('thread_busy', { tr: /^Bu konuda başka bir iş sürüyor\./, en: /^Another job in this thread is in progress\./ })
+  const detail = await tool('detail', { ...target, job_id, lease_id })
+  assert.deepEqual(detail.events.map(row => row.id), ['issue_comment:1', 'issue_comment:2'])
+  const next = await tool('ask', { ...target, job_id, lease_id, request_id: 'ask-new', question: 'Proceed?' })
+  assert.equal((await panel('summary')).questions.length, 2)
+
+  const resumed = await tool('resume', answer)
+  assert.deepEqual(await tool('resume', answer), resumed)
   assert.equal(resumed.job_id, lease.job_id)
   assert.equal((await tool('finish', {
     ...target, job_id: resumed.job_id, lease_id: resumed.lease_id, request_id: 'finish-old', result: 'no_op'
   })).github_close, 'deferred')
   assert.equal(remote.writes().length, 0)
-  assert.equal((await panel('summary')).questions.length, 0)
+  assert.equal((await panel('summary')).questions.length, 1)
 
-  await ctx.clock.advanceAsync(5_000)
+  const last = await tool('resume', { ...answer, question_id: next.question_id, request_id: 'resume-new' })
+  assert.equal(last.job_id, job_id)
+  const finish = await tool('finish', { ...target, job_id, lease_id: last.lease_id, request_id: 'finish-new', result: 'no_op' })
+  assert.equal((await panel('summary')).questions.length, 0)
   assert.equal(warnings.length, 2)
-  const [{ job_id, lease_id }] = (await tool('take', { ...target, request_id: 'take-new' })).jobs
-  const detail = await tool('detail', { ...target, job_id, lease_id })
-  assert.deepEqual(detail.events.map(row => row.id), ['issue_comment:2'])
-  const finish = await tool('finish', { ...target, job_id, lease_id, request_id: 'finish-new', result: 'no_op' })
   assert.equal(finish.github_close, 'confirmed')
   assert.deepEqual(remote.writes(), [{ method: 'PATCH', path: flowThreadPath, version: later }])
   const unowned = (await panel('summary')).repositories.find(item => item.repo === 'org/unowned')
@@ -180,7 +200,7 @@ test('open_question: a restart retains the question, blocks the newer version an
   assert.equal(sent.provider, 'codex')
   assert.deepEqual(history.find(row => row.type === 'is_alindi').detail, sent.detail)
   assert.equal(history.find(row => row.type === 'soru_soruldu').question_id, question_id)
-  assert.deepEqual(history.at(-1).detail, { result: 'no_op', github_seconds: 90, local_seconds: 60 })
+  assert.deepEqual(history.at(-1).detail, { result: 'no_op', github_seconds: 95, local_seconds: 65 })
   assert.deepEqual(events.find(row => row.type === 'github_kapandi').detail, { mode: 'read', state: 'confirmed' })
   assert.ok(events.some(row => row.type === 'beklemede' && row.repo === 'org/unowned'))
   assert.equal(events.some(row => row.job_id === lease.job_id && row.type === 'github_kapandi'), false)

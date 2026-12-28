@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { closeThread } from '../plugin/src/close.mjs'
+import { closeThread, reconcileClosures } from '../plugin/src/close.mjs'
 import { finishLocal, take } from '../plugin/src/leases.mjs'
 import { subscribe } from '../plugin/src/ownership.mjs'
 import { ingest } from '../plugin/src/queue.mjs'
@@ -112,6 +112,29 @@ test('close: observe mode, open questions and changed accounts prevent writes', 
     return apiResponse(event())
   }])
   assert.equal(await closeThread(changed.ctx, changed.job_id), 'deferred')
+})
+
+test('close: newer finished work waits for an older open question and one write then closes the thread', async t => {
+  const { ctx, job_id } = await finished(t)
+  ingest(ctx, [event(2)])
+  const [{ job_id: newer, lease_id }] = take(ctx, { target_id: 'agent' }).jobs
+  finishLocal(ctx, { job_id: newer, lease_id, target_id: 'agent', result: 'no_op' })
+  ctx.db.prepare("UPDATE jobs SET state='soru_bekliyor' WHERE job_id=?").run(job_id)
+  ctx.canDeliver = () => true
+  requests(t, ctx,
+    ['GET', apiResponse(event(2))],
+    ['PATCH', apiResponse(null, 205)],
+    ['GET', apiResponse(event(2, { unread: false }))]
+  )
+  const { request } = ctx.api
+  ctx.api.request = async () => assert.fail('wrote or read while a question was open')
+  assert.equal(await closeThread(ctx, newer), 'deferred')
+  await reconcileClosures(ctx)
+
+  ctx.api.request = request
+  ctx.db.prepare("UPDATE jobs SET state='tamam' WHERE job_id=?").run(job_id)
+  assert.equal(await closeThread(ctx, job_id), 'confirmed')
+  assert.deepEqual(jobs(ctx).map(row => row.close_state), ['confirmed', 'confirmed'])
 })
 
 test('close: refuses writes when the thread or repository does not match', async t => {

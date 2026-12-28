@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { github } from '../plugin/src/github.mjs'
 import { platform } from '../plugin/src/platform.mjs'
-import { text } from '../plugin/src/i18n.mjs'
 import { start } from '../plugin/src/worker.mjs'
 import { manifest } from '../scripts/manifest.mjs'
 import { flowGithub, flowThreadPath } from './fixtures/github.mjs'
@@ -153,18 +152,23 @@ test('open_question: a restart keeps the question, a new comment still wakes the
     target_id: other.target_id, question_id, request_id: 'wrong-resume', answer_ref: 'Example answer'
   }), /question_owner/)
   const answer = { ...target, question_id, request_id: 'resume', answer_ref: 'Example answer' }
-  for (const locale of ['tr', 'en']) {
-    await panel('configure', { locale })
-    await assert.rejects(tool('resume', answer), { message: 'newer_activity', hint: text(locale, 'newer_activity_hint') })
+  // Literal words prove that Turkish does not silently fall back to English.
+  const refusedInBoth = async (message, hints) => {
+    for (const [locale, hint] of Object.entries(hints)) {
+      await panel('configure', { locale })
+      await assert.rejects(tool('resume', answer), { message, hint })
+    }
   }
+  await refusedInBoth('newer_activity', { tr: /^Bu konuda okunmamış yeni gelişme var\./, en: /^This thread has unread new activity\./ })
   const [{ job_id, lease_id }] = (await tool('take', { ...target, request_id: 'take-new' })).jobs
-  await assert.rejects(tool('resume', answer), { message: 'thread_busy', hint: text('en', 'thread_busy_hint') })
+  await refusedInBoth('thread_busy', { tr: /^Bu konuda başka bir iş sürüyor\./, en: /^Another job in this thread is in progress\./ })
   const detail = await tool('detail', { ...target, job_id, lease_id })
   assert.deepEqual(detail.events.map(row => row.id), ['issue_comment:1', 'issue_comment:2'])
   const next = await tool('ask', { ...target, job_id, lease_id, request_id: 'ask-new', question: 'Proceed?' })
   assert.equal((await panel('summary')).questions.length, 2)
 
   const resumed = await tool('resume', answer)
+  assert.deepEqual(await tool('resume', answer), resumed)
   assert.equal(resumed.job_id, lease.job_id)
   assert.equal((await tool('finish', {
     ...target, job_id: resumed.job_id, lease_id: resumed.lease_id, request_id: 'finish-old', result: 'no_op'

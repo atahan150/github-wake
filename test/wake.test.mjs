@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { eventStatus } from '../plugin/src/events.mjs'
 import { finishLocal, take } from '../plugin/src/leases.mjs'
 import { subscribe } from '../plugin/src/ownership.mjs'
-import { ask } from '../plugin/src/questions.mjs'
+import { ask, resume } from '../plugin/src/questions.mjs'
 import { ingest } from '../plugin/src/queue.mjs'
 import { bindAccount } from '../plugin/src/store.mjs'
 import { identify } from '../plugin/src/targets.mjs'
@@ -212,6 +212,40 @@ test('wake: an open question delays neither other work nor a new comment on its 
     assert.equal(state(ctx, asked), 'soru_bekliyor')
     runner.cancel()
   }
+})
+
+test('wake: a warning whose work was held before it was claimed does not silence the subscriber', async t => {
+  const { ctx, a, b, sent, runner } = await setup(t)
+  add(ctx, 21)
+  const [{ job_id, lease_id }] = take(ctx, { target_id: a }).jobs
+  const question_id = ask(ctx, { target_id: a, job_id, lease_id, request_id: 'ask', question: 'Proceed?' })
+  await subscribe(ctx, b, 'org/example')
+  const [newer] = ingest(ctx, [thread('2026-01-01T10:02:00Z')])
+  await runner.evaluate(b)
+  await ctx.clock.advanceAsync(5_000)
+  assert.deepEqual(sent, [b])
+
+  const lease = await resume(ctx, { target_id: a, question_id, answer_ref: 'reply', request_id: 'resume' })
+  assert.deepEqual(take(ctx, { target_id: b }).jobs, [])
+  finishLocal(ctx, { ...lease, target_id: a, result: 'completed' })
+  await runner.evaluate(b)
+  await ctx.clock.advanceAsync(5_000)
+  assert.deepEqual(sent, [b, b])
+  assert.equal(take(ctx, { target_id: b }).jobs[0].job_id, newer.job_id)
+  runner.cancel()
+})
+
+test('wake: an empty page for one repository keeps the warning for work in another', async t => {
+  const { ctx, a, sent, runner } = await setup(t)
+  const work = add(ctx, 21)
+  await runner.evaluate(a)
+  await ctx.clock.advanceAsync(5_000)
+  assert.deepEqual(take(ctx, { target_id: a, repo: 'org/other' }).jobs, [])
+  await runner.evaluate(a)
+  await ctx.clock.advanceAsync(5_000)
+  assert.deepEqual(sent, [a])
+  assert.equal(state(ctx, work), 'teslim_edildi')
+  runner.cancel()
 })
 
 test('wake: persists ten attempts across restart and leaves an uncertain warning for review', async t => {

@@ -67,7 +67,8 @@ export function take(ctx, { target_id: targetId, repo = null, limit = 10, cursor
       acquired.subject_url = safeSubjectUrl(acquired.repo, acquired.subject_type, acquired.subject_url)
       jobs.push(acquired)
     }
-    if (jobs.length) {
+    // A warning also ends when its work was held before the claim. Left open, it would silence the agent.
+    if (jobs.length || !eligible(ctx, targetId).length) {
       db.prepare(`
         UPDATE jobs SET state='bekliyor' WHERE state='teslim_edildi' AND job_id IN (
           SELECT job_id FROM wake_jobs JOIN wake_groups USING (wake_id) WHERE target_id=?

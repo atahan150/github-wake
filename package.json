@@ -2,7 +2,7 @@
   "name": "github-wake",
   "private": true,
   "scripts": {
-    "kapi": "orca-ide plugin validate plugin --json && orca-ide plugin check plugin --json && npm test && npm run test:orca && npm run tara",
+    "kapi": "orca-ide plugin validate plugin --json && orca-ide plugin check plugin --json && orca-ide plugin validate orca-catalog.json --json && npm test && npm run test:orca && npm run tara",
     "panel:bak": "node scripts/panel-bak.mjs",
     "paket": "node scripts/package.mjs",
     "tara": "node scripts/privacy.mjs",

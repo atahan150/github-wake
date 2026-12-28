@@ -1,0 +1,54 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-catalog.v2.schema.json",
+  "catalogVersion": 2,
+  "name": "GitHub Wake",
+  "owner": "atahan150",
+  "plugins": [
+    {
+      "id": "atahan150.github-wake",
+      "source": {
+        "kind": "git",
+        "url": "https://github.com/atahan150/github-wake.git",
+        "ref": "surum"
+      },
+      "description": "Wakes your Orca agents when GitHub notifications arrive for the repositories they follow.",
+      "releases": [
+        {
+          "version": "0.2.2",
+          "commit": "7f7e6b03c65f292685c67aba72aaadce27c2099e",
+          "contentHash": "3d971d72a2afa3e1bb964d1c9481d2741da2400c215c7ea1048ee273a19a1a2d",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.314",
+          "name": "GitHub Wake",
+          "contributes": [
+            {
+              "kind": "panels",
+              "name": "GitHub Wake"
+            },
+            {
+              "kind": "events",
+              "name": "agent.status.changed"
+            },
+            {
+              "kind": "events",
+              "name": "workspace.changed"
+            },
+            {
+              "kind": "mcpServers",
+              "name": "github_wake",
+              "detail": "http://127.0.0.1:38470/mcp"
+            }
+          ],
+          "capabilities": [
+            "workspace:read",
+            "agent:read",
+            "notifications:show",
+            "settings:own"
+          ],
+          "updatedAt": "2026-12-28",
+          "changelog": "An open question no longer holds back other work: the agent still wakes for other jobs and for new comments on the same thread, and reads those before it continues."
+        }
+      ]
+    }
+  ]
+}

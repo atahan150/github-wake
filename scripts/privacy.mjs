@@ -34,7 +34,7 @@ export function sources(entries = readdirSync, read = readFileSync) {
       const { name } = entry
       const path = dir ? dir + '/' + name : name
       if (protectedName.test(name)) throw new Error('protected: ' + path)
-      if (!dir && !['plugin', 'scripts', 'skill', 'test', 'package.json', 'README.md', 'README.tr.md'].includes(name)) continue
+      if (!dir && !['plugin', 'scripts', 'skill', 'test', 'package.json', 'orca-catalog.json', 'README.md', 'README.tr.md'].includes(name)) continue
       if (['.orca', 'dist', 'node_modules'].includes(name)) continue
       if (entry.isDirectory()) visit(path)
       else if (entry.isFile() && /\.(?:[cm]?js|tsx?|json|md)$/i.test(name)) {

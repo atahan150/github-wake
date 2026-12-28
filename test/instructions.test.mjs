@@ -45,7 +45,7 @@ test('skill_tool_names', t => {
     assert.ok(tools)
     const names = [...tools.matchAll(/`([^`]+)`/g)].map(match => match[1])
     assert.deepEqual(names.sort(), Object.keys(specs).sort())
-    for (const token of ['ambiguous_session', 'repo_hidden', 'delivery_paused', 'feedback_off', 'feedback_draft', 'renew', 'status', 'release', 'completed', 'queued', 'no_op']) {
+    for (const token of ['ambiguous_session', 'repo_hidden', 'delivery_paused', 'feedback_off', 'thread_busy', 'newer_activity', 'feedback_draft', 'renew', 'status', 'release', 'completed', 'queued', 'no_op']) {
       assert.ok(skill.includes(token), path + ' ' + token)
       for (const locale of ['en','tr']) assert.ok(instructions(locale).includes(token), locale + ' ' + token)
     }

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { eventStatus } from '../plugin/src/events.mjs'
 import { finishLocal, take } from '../plugin/src/leases.mjs'
 import { subscribe } from '../plugin/src/ownership.mjs'
+import { ask } from '../plugin/src/questions.mjs'
 import { ingest } from '../plugin/src/queue.mjs'
 import { bindAccount } from '../plugin/src/store.mjs'
 import { identify } from '../plugin/src/targets.mjs'
@@ -168,9 +169,9 @@ test('wake: rejection and a missing Orca command are errors after a send was att
   }
 })
 
-test('wake: busy or missing targets and open questions are silent, and busy events invalidate a done sample', async t => {
+test('wake: busy or missing targets are silent, and busy events invalidate a done sample', async t => {
   const { ctx, a, agents, sent, runner } = await setup(t)
-  const work = add(ctx, 21)
+  add(ctx, 21)
   await runner.evaluate(a)
   await ctx.clock.advanceAsync(3_000)
   agents[0].state = 'working'
@@ -183,17 +184,34 @@ test('wake: busy or missing targets and open questions are silent, and busy even
     await runner.evaluate(a)
     await ctx.clock.advanceAsync(5_000)
   }
-  agents[0].state = 'done'
-  ctx.db.prepare("UPDATE jobs SET state='soru_bekliyor' WHERE job_id=?").run(work.job_id)
-  ctx.db.prepare(`
-    INSERT INTO questions(question_id, account_id, job_id, target_id, question, asked_by, ask_request_id, asked_lease_id)
-    VALUES ('q', '11', ?, ?, 'Question', ?, 'ask', 'lease')
-  `).run(work.job_id, a, a)
-  add(ctx, 22, 32)
-  await runner.evaluate(a)
-  await ctx.clock.advanceAsync(5_000)
   assert.deepEqual(sent, [])
   runner.cancel()
+})
+
+test('wake: an open question delays neither other work nor a new comment on its own thread', async t => {
+  for (const arrive of [ctx => add(ctx, 22, 32), ctx => ingest(ctx, [thread('2026-01-01T10:02:00Z')])[0]]) {
+    const { ctx, a, agents, sent, runner } = await setup(t)
+    const asked = add(ctx, 21)
+    const [{ job_id, lease_id }] = take(ctx, { target_id: a }).jobs
+    ask(ctx, { target_id: a, job_id, lease_id, request_id: 'ask', question: 'Proceed?' })
+    await runner.evaluate(a)
+    await ctx.clock.advanceAsync(5_000)
+    assert.deepEqual(sent, [])
+
+    const work = arrive(ctx)
+    // An agent waiting in its own prompt is still never interrupted.
+    agents[0].state = 'waiting'
+    await runner.evaluate(a)
+    await ctx.clock.advanceAsync(5_000)
+    assert.deepEqual(sent, [])
+    agents[0].state = 'done'
+    await runner.evaluate(a)
+    await ctx.clock.advanceAsync(5_000)
+    assert.deepEqual(sent, [a])
+    assert.deepEqual(take(ctx, { target_id: a }).jobs.map(row => row.job_id), [work.job_id])
+    assert.equal(state(ctx, asked), 'soru_bekliyor')
+    runner.cancel()
+  }
 })
 
 test('wake: persists ten attempts across restart and leaves an uncertain warning for review', async t => {

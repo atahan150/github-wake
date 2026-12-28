@@ -85,8 +85,8 @@ The agent identifies itself (`whoami`), subscribes (`subscribe`) and saves your 
 1. A GitHub notification arrives for that repository.
 2. GitHub Wake records a job and, when the agent is idle, sends it a short wake-up message.
 3. The agent claims the job (`take`), reads it (`detail`) and follows the playbook.
-4. If it needs you, it asks (`ask`); the question shows at the top of the panel and Orca shows a desktop notification.
-5. It reports the result (`finish`), and GitHub Wake marks the notification as read.
+4. If it needs you, it asks (`ask`); the question shows at the top of the panel and Orca shows a desktop notification. An open question holds back only its own job: the agent still wakes for other work and for new comments on the same thread, and must read those before it continues.
+5. It reports the result (`finish`), and GitHub Wake marks the notification as read once every job on the thread is finished.
 
 Your own comments do not wake the agent. Other actions you take yourself, such as adding a label, can.
 

@@ -1,6 +1,7 @@
 import { recordEvent } from './events.mjs'
 import { text } from './i18n.mjs'
-import { clearLease, grantLease, requireLease } from './leases.mjs'
+import { clearLease, grantLease, recoverExpired, requireLease } from './leases.mjs'
+import { eligible } from './ownership.mjs'
 import { activeAccount, commitMutation, transaction } from './store.mjs'
 import { current } from './targets.mjs'
 
@@ -38,11 +39,21 @@ export function ask(ctx, input) {
 
 function openQuestion(db, account, id) {
   const row = db.prepare(`
-    SELECT q.*, j.repo_id FROM questions q JOIN jobs j USING (job_id)
+    SELECT q.*, j.repo_id, j.thread_id FROM questions q JOIN jobs j USING (job_id)
     WHERE q.account_id=? AND q.question_id=? AND q.resumed_by IS NULL AND j.state='soru_bekliyor'
   `).get(account, id)
   if (!row) throw new Error('question_closed')
   return row
+}
+
+// Work the holder cannot take (filtered, another subscriber's, behind a review) must not block the answer.
+function requireFreeThread(ctx, account, target, threadId) {
+  const { db, settings } = ctx
+  const refuse = code => { throw Object.assign(new Error(code), { hint: text(settings.locale, code + '_hint') }) }
+  recoverExpired(db, account, ctx.now())
+  if (db.prepare("SELECT 1 FROM jobs WHERE account_id=? AND thread_id=? AND state='isleniyor'")
+    .get(account, threadId)) refuse('thread_busy')
+  if (eligible(ctx, target).some(job => job.thread_id === threadId)) refuse('newer_activity')
 }
 
 export async function resume(ctx, input) {
@@ -62,6 +73,7 @@ export async function resume(ctx, input) {
     if (ctx.settings.mode !== 'active') throw new Error('inactive_mode')
     const question = openQuestion(db, account, id)
     if (question.target_id !== target) throw new Error('question_owner')
+    requireFreeThread(ctx, account, target, question.thread_id)
     const subscription = db.prepare('SELECT generation FROM subscriptions WHERE account_id=? AND repo_id=?')
       .get(account, question.repo_id)
     const job = grantLease(ctx, question.job_id, target, subscription?.generation ?? null, id)

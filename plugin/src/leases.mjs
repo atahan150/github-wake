@@ -14,7 +14,7 @@ export function grantLease(ctx, jobId, targetId, generation, questionId = null) 
   `).get(ctx.id(), targetId, generation, ctx.now() + leaseTime, questionId, jobId) }
 }
 
-function recoverExpired(db, account, now) {
+export function recoverExpired(db, account, now) {
   const rows = db.prepare(`
     UPDATE jobs SET state=CASE detail_opened WHEN 1 THEN 'inceleme' ELSE 'bekliyor' END,
       release_reason=CASE detail_opened WHEN 1 THEN 'lease_expired' ELSE NULL END, ${clearLease}

@@ -104,10 +104,10 @@ test('recover: an opened job remains for review after restart and holds its conv
   assert.deepEqual(recover(ctx), { requeued: 0, review: 0 })
 })
 
-test('take: observes mode, keeps open questions in place and pages the oldest available work', async t => {
+test('take: observes mode, leaves an asked job in place but not its thread, and pages the oldest available work', async t => {
   const ctx = await installed(t)
   const question = queued(ctx, '21', 1)
-  queued(ctx, '21', 2)
+  const newer = queued(ctx, '21', 2)
   const first = queued(ctx, '22', 2)
   const second = queued(ctx, '23', 3)
   ctx.db.prepare("UPDATE jobs SET state='soru_bekliyor' WHERE job_id=?").run(question.job_id)
@@ -115,11 +115,13 @@ test('take: observes mode, keeps open questions in place and pages the oldest av
   ctx.settings.mode = 'observe'
   assert.throws(() => take(ctx, input), /inactive_mode/)
   ctx.settings.mode = 'active'
-  const a = take(ctx, input)
-  assert.deepEqual(a.jobs.map(row => row.job_id), [first.job_id])
-  assert.equal(a.next_cursor, first.job_id)
-  const b = take(ctx, { ...input, cursor: a.next_cursor })
-  assert.deepEqual(b.jobs.map(row => row.job_id), [second.job_id])
-  assert.equal(b.next_cursor, null)
+  let cursor = null
+  for (const expected of [newer, first, second]) {
+    const page = take(ctx, { ...input, cursor })
+    assert.deepEqual(page.jobs.map(row => row.job_id), [expected.job_id])
+    cursor = page.next_cursor
+    assert.equal(cursor, expected === second ? null : expected.job_id)
+  }
+  assert.equal(job(ctx, question.job_id).state, 'soru_bekliyor')
   assert.deepEqual(take(ctx, { target_id: 'agent' }).jobs, [])
 })

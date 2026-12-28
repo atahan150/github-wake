@@ -6,6 +6,7 @@ const reportedErrors = new Set([
   'ambiguous_session', 'repo_hidden', 'offline', 'invalid_identity', 'inactive_mode', 'delivery_paused', 'feedback_off', 'account_missing', 'account_frozen',
   'invalid_input', 'invalid_cursor', 'invalid_lease', 'stale_subscription', 'ambiguous_repo',
   'request_conflict', 'repo_unavailable', 'invalid_request', 'question_closed', 'question_owner', 'job_owner',
+  'thread_busy', 'newer_activity',
   'playbook_required', 'playbook_exists', 'playbook_conflict', 'playbook_locked_during_job'
 ])
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -77,7 +78,7 @@ async function handle(req, res, address, info, tools) {
       if (code === 'invalid_input') return error(res, 200, id, -32602, 'Invalid params')
       const content = [{ type: 'text', text: reportedErrors.has(code) ? code : 'tool_failed' }]
       if (code === 'playbook_conflict' && cause.current) content.push({ type: 'text', text: JSON.stringify(cause.current) })
-      if (code === 'playbook_exists') content.push({ type: 'text', text: cause.hint ?? 'Use playbook_set.' })
+      if (reportedErrors.has(code) && cause.hint) content.push({ type: 'text', text: cause.hint })
       result = { isError: true, content }
     }
   } else {

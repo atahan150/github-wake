@@ -113,7 +113,7 @@ The agent identifies itself (`whoami`), subscribes (`subscribe`) and saves your 
 
 When several updates on the same thread are waiting, the agent gets them as one job at the latest state.
 
-What you do yourself on GitHub, such as commenting, closing or assigning, does not wake the agent. If someone else also acted on the thread, or GitHub Wake cannot tell, the agent wakes. Your own pushes, and your first action on a thread GitHub Wake has not seen before, can still wake it. On such a new thread GitHub Wake looks only at the latest comment: if that one is yours, the agent does not wake.
+What you do yourself on GitHub, such as commenting, closing or assigning, does not wake the agent. If the thread already has work waiting for the agent, your action is added to that work so the agent sees it. If someone else also acted on the thread, or GitHub Wake cannot tell, the agent wakes. Your own pushes, and your first action on a thread GitHub Wake has not seen before, can still wake it. On such a new thread GitHub Wake looks only at the latest comment: if that one is yours, the agent does not wake.
 
 ## Example setups
 

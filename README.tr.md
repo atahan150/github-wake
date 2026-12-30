@@ -113,7 +113,7 @@ Ajan kendini tanıtır (`whoami`), abone olur (`subscribe`) ve talimatını depo
 
 Aynı konuda birden fazla gelişme bekliyorsa ajan hepsini tek işte, en güncel hâliyle alır.
 
-GitHub'da kendi yaptıkların (yorum, kapatma, atama gibi) ajanı uyandırmaz. Konuda başka biri de bir şey yaptıysa ya da GitHub Wake emin olamıyorsa ajan uyanır. Kendi gönderdiğin kod (push) ve GitHub Wake'in daha önce görmediği bir konudaki ilk hareketin yine uyandırabilir. Böyle yeni bir konuda yalnız son yoruma bakılır: son yorum seninse ajan uyanmaz.
+GitHub'da kendi yaptıkların (yorum, kapatma, atama gibi) ajanı uyandırmaz. Konuda ajanın henüz almadığı bir iş varsa hareketin o işe eklenir, ajan onu da görür. Konuda başka biri de bir şey yaptıysa ya da GitHub Wake emin olamıyorsa ajan uyanır. Kendi gönderdiğin kod (push) ve GitHub Wake'in daha önce görmediği bir konudaki ilk hareketin yine uyandırabilir. Böyle yeni bir konuda yalnız son yoruma bakılır: son yorum seninse ajan uyanmaz.
 
 ## Örnek kullanım düzenleri
 

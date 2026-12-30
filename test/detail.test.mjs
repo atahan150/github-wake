@@ -242,3 +242,12 @@ test('detail: older jobs merge only when the last page is handed over', async t 
   assert.equal(last.next_cursor, null)
   assert.equal(state(ids[0]), 'tamam')
 })
+
+test('detail: the summary tells whether the thread is open, closed or merged now', async t => {
+  for (const [extra, expected] of [[{ state: 'open' }, 'open'], [{ state: 'closed' }, 'closed'],
+    [{ state: 'closed', merged: true }, 'merged'], [{ state: 'odd' }, undefined], [{}, undefined]]) {
+    const { ctx, input } = await setup(t, { type: 'Issue', url: origin + issue })
+    pages(t, ctx, [[issue, apiResponse(topic(issue, extra))], [issue + '/comments?per_page=100', apiResponse([])]])
+    assert.equal((await detail(ctx, input)).summary.state, expected)
+  }
+})

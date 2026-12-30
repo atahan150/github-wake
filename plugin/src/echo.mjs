@@ -1,5 +1,6 @@
 import { recordEvent } from './events.mjs'
 import { isGithubRepo, isRateLimited, rememberGithubWait } from './github.mjs'
+import { unclaimed } from './ownership.mjs'
 import { subjectLocation, timestamp } from './queue.mjs'
 import { activeAccount, transaction } from './store.mjs'
 
@@ -27,7 +28,7 @@ function timelinePath(thread) {
     ? '/repos/' + repo + '/issues/' + location.number + '/timeline?per_page=100' : null
 }
 
-// Returns null when the thread brings nothing new, otherwise the time its latest known job covers.
+// Returns null when there is nothing to check, otherwise the time its latest known job covers.
 function newSince(db, account, thread) {
   const updated = timestamp(thread?.updated_at)
   const id = thread?.id
@@ -40,7 +41,10 @@ function newSince(db, account, thread) {
     SELECT updated_at FROM jobs WHERE account_id=? AND thread_id=? ORDER BY updated_at DESC LIMIT 1
   `).get(account, String(id))
   if (prev && prev.updated_at >= updated) return null
-  return { job: prev?.updated_at ?? null }
+  // Work the agent has not claimed yet must also show what the account did in the meantime, so nothing is skipped.
+  const waiting = db.prepare(`SELECT 1 FROM jobs j WHERE account_id=? AND thread_id=? AND ${unclaimed} LIMIT 1`)
+    .get(account, String(id))
+  return waiting ? null : { job: prev?.updated_at ?? null }
 }
 
 // Only the creation time counts: an edit of an older own comment is not an echo of a new reply.

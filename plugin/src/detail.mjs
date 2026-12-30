@@ -81,6 +81,9 @@ export async function detail(ctx, input) {
           !belongsTo(topic.data?.url, [root + topicPath, alias + topicPath])) {
         incomplete = true
       } else {
+        // Read now, so a thread closed after this version was recorded does not look open.
+        const state = topic.data.merged === true ? 'merged' : topic.data.state
+        if (['open', 'closed', 'merged'].includes(state)) summary.state = state
         const sources = [[issue + '/comments', issue, 'issue_url', 'issue_comment']]
         if (pull) sources.push(
           [pr + '/comments', pr, 'pull_request_url', 'review_comment'],

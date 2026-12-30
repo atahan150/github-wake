@@ -4,7 +4,7 @@ import { author, latest, writeVersion } from './playbooks.mjs'
 import { activeAccount, commitMutation, transaction } from './store.mjs'
 
 const pageSize = 50
-const unclaimed = "j.state IN ('bekliyor', 'teslim_edildi')"
+export const unclaimed = "j.state IN ('bekliyor', 'teslim_edildi')"
 const matchesFilters = `
   (s.reasons='[]' OR j.reason IN (SELECT value FROM json_each(s.reasons)))
   AND (s.subject_types='[]' OR j.subject_type IN (SELECT value FROM json_each(s.subject_types)))

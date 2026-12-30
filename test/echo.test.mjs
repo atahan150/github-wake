@@ -3,9 +3,12 @@ import { test } from 'node:test'
 import { poll } from '../plugin/src/poll.mjs'
 import { closeThread } from '../plugin/src/close.mjs'
 import { github } from '../plugin/src/github.mjs'
+import { detail } from '../plugin/src/detail.mjs'
+import { take } from '../plugin/src/leases.mjs'
+import { subscribe } from '../plugin/src/ownership.mjs'
 import { ingest } from '../plugin/src/queue.mjs'
 import { activeAccount, bindAccount } from '../plugin/src/store.mjs'
-import { fixture, thread } from './support.mjs'
+import { fixture, initialBook, thread } from './support.mjs'
 
 const comment = '/repos/org/example/issues/comments/501'
 const response = (data, status = 200) => ({ status, data, headers: {} })
@@ -152,6 +155,7 @@ function known(t) {
   const ctx = fixture(t)
   bindAccount(ctx.db, '11', ctx.now())
   ingest(ctx, [subjectOnly('2026-01-01T10:00:30Z')])
+  ctx.db.exec("UPDATE jobs SET state='tamam', result='completed'")
   ctx.clock.advance(120_000)
   return ctx
 }
@@ -285,4 +289,37 @@ test('self_echo: a different latest comment in the same second is checked again'
   assert.equal((await poll(ctx)).added, 0)
   ctx.clock.advance(60_000)
   assert.equal((await poll(ctx)).added, 1)
+})
+
+test('self_echo: own activity on a thread whose work was not claimed yet joins that work', async t => {
+  for (const [state, added] of [['bekliyor', 1], ['teslim_edildi', 1], ['isleniyor', 0], ['soru_bekliyor', 0], ['inceleme', 0]]) {
+    await t.test(state, async t => {
+      const ctx = known(t)
+      ctx.db.prepare('UPDATE jobs SET state=?, result=NULL').run(state)
+      const calls = fake(t, ctx, new Map([['list', [response([subjectOnly(updated)])]], [timeline, [response([closed])]]]))
+      assert.equal((await poll(ctx)).added, added)
+      assert.equal(calls.includes(timeline), !added)
+    })
+  }
+})
+
+test('self_echo: an answer and close by the account while work waits reach the agent in one job', async t => {
+  const ctx = known(t)
+  ctx.settings.mode = 'active'
+  ctx.api.repo = async full_name => ({ id: '31', full_name })
+  await subscribe(ctx, 'agent', 'org/example', initialBook(ctx, 'agent'))
+  ingest(ctx, [subjectOnly('2026-01-01T10:01:00Z')])
+  const origin = 'https://api.github.com'
+  const path = '/repos/org/example/issues/7'
+  const reply = (id, time) => ({ id, issue_url: origin + path, created_at: '2026-01-01T' + time + 'Z', body: 'Example' })
+  fake(t, ctx, new Map([['list', [response([subjectOnly(updated)])]],
+    [path, [response({ number: 7, url: origin + path, created_at: '2026-01-01T09:00:00Z', state: 'closed' })]],
+    [path + '/comments?per_page=100', [response([reply(1, '10:01:00'), reply(2, '10:01:48')])]]]))
+  await poll(ctx)
+  const taken = take(ctx, { target_id: 'agent' }).jobs
+  assert.equal(taken.length, 1)
+  const result = await detail(ctx, { target_id: 'agent', job_id: taken[0].job_id, lease_id: taken[0].lease_id })
+  assert.deepEqual(result.events.map(event => event.id), ['issue_comment:1', 'issue_comment:2'])
+  assert.equal(result.summary.state, 'closed')
+  assert.deepEqual(take(ctx, { target_id: 'agent' }).jobs, [])
 })

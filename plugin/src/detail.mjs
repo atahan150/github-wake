@@ -116,11 +116,11 @@ export async function detail(ctx, input) {
           }
           if (visited.has(endpoint)) incomplete = true
         }
-        if (!events.size) {
-          const createdAt = timestamp(topic.data.created_at)
+        const createdAt = timestamp(topic.data.created_at)
+        if (!events.size || createdAt > lower) {
           if (createdAt && createdAt <= job.updated_at) {
             summary.opening = { at: createdAt, body: typeof topic.data.body === 'string' ? topic.data.body : '' }
-          } else {
+          } else if (!events.size) {
             incomplete = true
           }
         }
@@ -136,14 +136,15 @@ export async function detail(ctx, input) {
     start = index + 1
   }
   const page = ordered.slice(start, start + eventLimit)
+  const isLast = start + page.length === ordered.length
   transaction(db, () => {
     requireLease(ctx, input, { current: true })
     db.prepare('UPDATE jobs SET detail_opened=1 WHERE job_id=?').run(job.job_id)
-    if (!incomplete) mergeOlder(ctx, job, input.target_id)
-    else recordEvent(ctx, 'hata', {
+    if (!incomplete && isLast) mergeOlder(ctx, job, lower, input.target_id)
+    if (incomplete) recordEvent(ctx, 'hata', {
       job, targetId: input.target_id, detail: { source: 'gh', code: 'detail_incomplete' }
     })
   })
   return { summary, supported, events: page, incomplete,
-    next_cursor: start + page.length < ordered.length ? page.at(-1).id : null }
+    next_cursor: isLast ? null : page.at(-1).id }
 }

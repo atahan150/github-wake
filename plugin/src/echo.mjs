@@ -51,21 +51,34 @@ function ownRecent(data, account, updated) {
   return Number.isFinite(gap) && gap >= -skew && gap <= window
 }
 
+// Kinds whose actor is known to be the person who acted. Any other kind counts as doubt.
+const actions = new Set([
+  'assigned', 'unassigned', 'labeled', 'unlabeled', 'milestoned', 'demilestoned', 'renamed', 'locked', 'unlocked',
+  'closed', 'reopened', 'merged', 'ready_for_review', 'convert_to_draft', 'review_requested', 'review_request_removed',
+  'review_dismissed', 'head_ref_deleted', 'head_ref_restored', 'head_ref_force_pushed', 'base_ref_changed',
+  'referenced', 'cross-referenced', 'pinned', 'unpinned', 'commented', 'reviewed', 'line-commented', 'commit-commented',
+  'added_to_project_v2', 'removed_from_project_v2', 'project_v2_item_status_changed'
+])
+const boardMoves = new Set(['added_to_project_v2', 'removed_from_project_v2', 'project_v2_item_status_changed'])
+const comments = new Set(['commented', 'line-commented', 'commit-commented'])
+
 // One timeline entry can carry several line comments, and each kind names its author and time differently.
 function activity(event) {
   const rows = event?.event === 'line-commented' || event?.event === 'commit-commented' ? event.comments : [event]
   if (!Array.isArray(rows) || !rows.length) return [{}]
-  return rows.map(row => ({
-    kind: event?.event, type: row?.actor?.type, actor: row?.user?.id ?? row?.actor?.id,
-    at: timestamp(row?.created_at ?? row?.submitted_at ?? row?.committer?.date)
-  }))
+  return rows.map(row => {
+    const at = timestamp(row?.created_at ?? row?.submitted_at ?? row?.committer?.date)
+    const edited = comments.has(event?.event) ? timestamp(row?.updated_at) : null
+    return { kind: event?.event, type: row?.actor?.type, at, changed: edited > at ? edited : at,
+      actors: [row?.user?.id, row?.actor?.id].filter(id => id != null).map(String) }
+  })
 }
 
-function isNeutral({ kind, type, actor }, account) {
+function isNeutral({ kind, type, actors }, account) {
   // These name the person mentioned or subscribed, not the one who acted. Being mentioned ourselves is news.
   if (kind === 'subscribed') return true
-  if (kind === 'mentioned') return actor != null && String(actor) !== account
-  return typeof kind === 'string' && kind.includes('project_v2') && type === 'Bot'
+  if (kind === 'mentioned') return actors.length > 0 && !actors.includes(account)
+  return boardMoves.has(kind) && type === 'Bot'
 }
 
 function onlyOwn(events, account, since, updated) {
@@ -75,8 +88,8 @@ function onlyOwn(events, account, since, updated) {
     if (event?.event === 'reviewed' && event.state === 'pending' && !event.submitted_at) continue
     for (const entry of activity(event)) {
       if (!entry.at) return false
-      if (entry.at <= since || isNeutral(entry, account)) continue
-      if (entry.kind === 'mentioned' || String(entry.actor ?? '') !== account) return false
+      if (entry.changed <= since || isNeutral(entry, account)) continue
+      if (!actions.has(entry.kind) || !entry.actors.length || entry.actors.some(id => id !== account)) return false
       const gap = Date.parse(updated) - Date.parse(entry.at)
       own ||= gap >= -skew && gap <= window
     }
@@ -106,10 +119,11 @@ async function onlyOwnLines(get, thread, account, since) {
   if (thread.subject.type !== 'PullRequest') return true
   const { number } = subjectLocation(thread.repository.full_name, 'PullRequest', thread.subject.url)
   const { data } = await get('/repos/' + thread.repository.full_name + '/pulls/' + number +
-    '/comments?sort=created&direction=desc&per_page=100')
+    '/comments?sort=updated&direction=desc&per_page=100')
   if (!Array.isArray(data)) return false
-  const recent = data.filter(row => !(timestamp(row?.created_at) <= since))
-  return recent.length < 100 && recent.every(row => timestamp(row?.created_at) && String(row.user?.id ?? '') === account)
+  const changed = row => timestamp(row?.updated_at ?? row?.created_at)
+  const recent = data.filter(row => !changed(row) || changed(row) > since)
+  return recent.length < 100 && recent.every(row => changed(row) && String(row.user?.id ?? '') === account)
 }
 
 export async function selfEchoes(ctx, threads, account, signal) {
@@ -137,8 +151,10 @@ export async function selfEchoes(ctx, threads, account, signal) {
     const path = known.job ? timelinePath(thread) : commentPath(thread)
     if (!path) continue
     const key = echoKey(thread)
+    // Times have one second precision, so another latest comment within it asks for a new check.
+    const version = key + ' ' + (thread.subject?.latest_comment_url ?? '')
     const updated = timestamp(thread.updated_at)
-    let echo = cache.get(key)
+    let echo = cache.get(version)
     if (echo === undefined) {
       try {
         if (known.job) {
@@ -154,9 +170,9 @@ export async function selfEchoes(ctx, threads, account, signal) {
         continue
       }
       // A scan and a closure can check the same echo at once; only the first records it.
-      const recorded = cache.get(key) === true
+      const recorded = cache.get(version) === true
       if (cache.size >= limit) cache.delete(cache.keys().next().value)
-      cache.set(key, echo)
+      cache.set(version, echo)
       if (echo && !recorded) {
         const job = { thread_id: String(thread.id), repo: thread.repository.full_name }
         transaction(db, () => recordEvent(ctx, 'kendi_yorumu', { at: ctx.now(), job }))

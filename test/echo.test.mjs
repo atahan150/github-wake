@@ -22,12 +22,18 @@ const echoes = ctx => ctx.db.prepare("SELECT count(*) AS n FROM events WHERE typ
 
 function fake(t, ctx, routes) {
   const calls = []
+  const unexpected = []
+  // The code under test treats any failed lookup as doubt, so a wrong path must be reported outside of it.
+  t.after(() => assert.deepEqual(unexpected, []))
   ctx.api.account = async () => '11'
   ctx.api.request = async (method, path) => {
     calls.push(path)
     assert.equal(method, 'GET')
     const queue = routes.get(path.startsWith('/notifications') ? 'list' : path)
-    assert.ok(queue?.length, 'unexpected request ' + path)
+    if (!queue?.length) {
+      unexpected.push(path)
+      throw new Error('unexpected request')
+    }
     const result = queue.shift()
     if (result instanceof Error) throw result
     return result
@@ -133,7 +139,7 @@ test('self_echo: only single comment and timeline reads are added to the allowed
 })
 
 const timeline = '/repos/org/example/issues/7/timeline?per_page=100'
-const lines = '/repos/org/example/pulls/7/comments?sort=created&direction=desc&per_page=100'
+const lines = '/repos/org/example/pulls/7/comments?sort=updated&direction=desc&per_page=100'
 const act = (event, actor, time, extra = {}) => ({ event, actor: { id: actor, type: 'User' }, created_at: '2026-01-01T' + time + 'Z', ...extra })
 const said = (user, time) => act('commented', user, time, { user: { id: user } })
 const closed = act('closed', 11, '10:01:50')
@@ -184,6 +190,10 @@ test('self_echo: anything foreign, unknown or unreadable since the last job stil
     ['new commit', response([closed, { event: 'committed', committer: { date: '2026-01-01T10:01:00Z' } }])],
     ['someone’s line comment', response([closed, { event: 'line-commented', comments: [{ user: { id: 12 }, created_at: '2026-01-01T10:01:00Z' }] }])],
     ['foreign review', response([closed, { event: 'reviewed', user: { id: 12 }, submitted_at: '2026-01-01T10:01:00Z' }])],
+    ['an unknown kind of event', response([act('odd', 11, '10:01:50')])],
+    ['an unknown project event by a bot', response([closed, act('project_v2_odd', 90, '10:01:50', { actor: { id: 90, type: 'Bot' } })])],
+    ['two different people on one event', response([closed, act('commented', 12, '10:01:50', { user: { id: 11 } })])],
+    ['someone edited an old comment', response([{ ...said(12, '10:00:10'), updated_at: '2026-01-01T10:01:00Z' }, closed])],
     ['event without a time', response([closed, { event: 'odd', actor: { id: 11 } }])],
     ['event without an actor', response([closed, { event: 'closed', actor: null, created_at: '2026-01-01T10:01:50Z' }])],
     ['nothing new', response([said(11, '10:00:10')])],
@@ -219,9 +229,11 @@ test('self_echo: long timelines are read from the end until the last job is cove
   ]) {
     await t.test(name, async t => {
       const ctx = known(t)
-      fake(t, ctx, new Map([['list', [response([subjectOnly(updated)])]], [timeline, [first]],
-        ...routes.map(([path, events]) => [path, [response(events)]])]))
+      const queues = new Map([['list', [response([subjectOnly(updated)])]], [timeline, [first]],
+        ...routes.map(([path, events]) => [path, [response(events)]])])
+      fake(t, ctx, queues)
       assert.equal((await poll(ctx)).added, added)
+      assert.ok([...queues.values()].every(queue => !queue.length))
     })
   }
 })
@@ -256,10 +268,21 @@ test('self_echo: a line comment the timeline does not show still creates a job',
   const line = (user, time) => ({ user: { id: user }, created_at: '2026-01-01T' + time + 'Z' })
   for (const [rows, added] of [
     [[line(11, '10:01:40'), line(12, '10:01:00')], 1], [[{ user: null, created_at: '2026-01-01T10:01:00Z' }], 1],
-    [[{ user: { id: 11 } }], 1], [Array(100).fill(line(11, '10:01:00')), 1], [{}, 1], [[line(11, '10:01:40')], 0]
+    [[{ user: { id: 11 } }], 1], [[{ ...line(12, '10:00:10'), updated_at: '2026-01-01T10:01:00Z' }], 1], [Array(100).fill(line(11, '10:01:00')), 1], [{}, 1], [[line(11, '10:01:40')], 0]
   ]) {
     const ctx = known(t)
     fake(t, ctx, new Map([['list', [response([subjectOnly(updated, 'PullRequest')])]], [timeline, [response([closed])]], [lines, [response(rows)]]]))
     assert.equal((await poll(ctx)).added, added)
   }
+})
+
+test('self_echo: a different latest comment in the same second is checked again', async t => {
+  const ctx = known(t)
+  const [mine, theirs] = [501, 502].map(id => issue(updated, { subject: { ...issue(updated).subject,
+    latest_comment_url: 'https://api.github.com/repos/org/example/issues/comments/' + id } }))
+  fake(t, ctx, new Map([['list', [response([mine]), response([theirs])]],
+    [timeline, [response([said(11, '10:01:59')]), response([said(11, '10:01:59'), said(12, '10:01:59')])]]]))
+  assert.equal((await poll(ctx)).added, 0)
+  ctx.clock.advance(60_000)
+  assert.equal((await poll(ctx)).added, 1)
 })

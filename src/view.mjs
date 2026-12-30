@@ -84,7 +84,8 @@ export function summary(ctx, live = []) {
   }
   for (const { subject_url, ...row } of db.prepare(`
     SELECT job_id, repo_id, repo, title, subject_url, subject_type, reason, state, updated_at, expires_at, lease_target_id, close_state
-    FROM jobs WHERE account_id=? AND state<>'gizlendi' AND (state<>'tamam' OR close_state<>'confirmed') ORDER BY updated_at, job_id
+    FROM jobs WHERE account_id=? AND state<>'gizlendi' AND (state<>'tamam' OR close_state<>'confirmed')
+      AND result IS NOT 'merged' ORDER BY updated_at, job_id
   `).all(account)) {
     if (hidden.has(row.repo_id)) continue
     forRepo(row.repo_id, row.repo).jobs.push({

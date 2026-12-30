@@ -87,17 +87,29 @@ function onlyOwn(events, account, since, updated) {
 // The timeline starts with the oldest event, so a long one is read from its last page back to the latest job.
 async function readTimeline(get, path, since) {
   const { data: first, headers } = await get(path)
+  const hasNext = fields => Boolean(fields?.link?.includes('rel="next"'))
   const last = Number(/<[^<>]*[?&]page=([1-9]\d*)[^<>]*>;\s*rel="last"/.exec(headers?.link ?? '')?.[1] ?? 1)
-  if (last === 1) return headers?.link?.includes('rel="next"') ? null : first
+  if (last === 1) return hasNext(headers) ? null : first
   const events = []
   for (let page = last; page > 1 && page > last - tailPages; page--) {
-    const { data } = await get(path + '&page=' + page)
-    if (!Array.isArray(data)) return null
+    const { data, headers: fields } = await get(path + '&page=' + page)
+    if (!Array.isArray(data) || (page === last && hasNext(fields))) return null
     events.unshift(...data)
-    // Commits carry their own date, which can be older than their place in the list.
-    if (data.some(event => event?.event !== 'committed' && activity(event).some(({ at }) => at && at <= since))) return events
+    // Commits carry their own date, and an old line comment thread can hold a new reply. Neither ends the search.
+    if (data.some(event => event?.event !== 'committed' && activity(event).every(({ at }) => at && at <= since))) return events
   }
-  return last <= tailPages && Array.isArray(first) ? [...first, ...events] : null
+  return last <= tailPages + 1 && Array.isArray(first) ? [...first, ...events] : null
+}
+
+// Replies to line comments may be missing from the timeline, so a pull request's newest ones are read as well.
+async function onlyOwnLines(get, thread, account, since) {
+  if (thread.subject.type !== 'PullRequest') return true
+  const { number } = subjectLocation(thread.repository.full_name, 'PullRequest', thread.subject.url)
+  const { data } = await get('/repos/' + thread.repository.full_name + '/pulls/' + number +
+    '/comments?sort=created&direction=desc&per_page=100')
+  if (!Array.isArray(data)) return false
+  const recent = data.filter(row => !(timestamp(row?.created_at) <= since))
+  return recent.length < 100 && recent.every(row => timestamp(row?.created_at) && String(row.user?.id ?? '') === account)
 }
 
 export async function selfEchoes(ctx, threads, account, signal) {
@@ -131,7 +143,8 @@ export async function selfEchoes(ctx, threads, account, signal) {
       try {
         if (known.job) {
           const events = await readTimeline(get, path, known.job)
-          echo = Array.isArray(events) && onlyOwn(events, account, known.job, updated)
+          echo = Array.isArray(events) && onlyOwn(events, account, known.job, updated) &&
+            await onlyOwnLines(get, thread, account, known.job)
         } else {
           echo = ownRecent((await get(path)).data, account, updated)
         }

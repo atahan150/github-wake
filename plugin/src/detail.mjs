@@ -1,5 +1,6 @@
 import { recordEvent } from './events.mjs'
 import { requireLease } from './leases.mjs'
+import { mergeOlder } from './ownership.mjs'
 import { githubApiOrigin, subjectLocation, timestamp } from './queue.mjs'
 import { transaction } from './store.mjs'
 
@@ -138,7 +139,8 @@ export async function detail(ctx, input) {
   transaction(db, () => {
     requireLease(ctx, input, { current: true })
     db.prepare('UPDATE jobs SET detail_opened=1 WHERE job_id=?').run(job.job_id)
-    if (incomplete) recordEvent(ctx, 'hata', {
+    if (!incomplete) mergeOlder(ctx, job, input.target_id)
+    else recordEvent(ctx, 'hata', {
       job, targetId: input.target_id, detail: { source: 'gh', code: 'detail_incomplete' }
     })
   })

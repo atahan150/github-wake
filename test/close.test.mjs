@@ -266,13 +266,14 @@ test('close: our own comment found while closing is an echo, not new work', asyn
   const { ctx, job_id } = await finished(t)
   const calls = []
   const replies = [
-    apiResponse(withComment(event(2), 5)), apiResponse([commented(11)]), apiResponse(null, 205),
+    apiResponse(withComment(event(2), 5)), apiResponse([commented(11)]), apiResponse([]), apiResponse(null, 205),
     apiResponse(withComment(event(2, { unread: false }), 5))
   ]
   ctx.api.request = async (method, path) => { calls.push([method, path]); return replies.shift() }
   assert.equal(await closeThread(ctx, job_id), 'confirmed')
   assert.deepEqual(calls, [
-    ['GET', endpoint], ['GET', timeline], ['PATCH', endpoint], ['GET', endpoint]
+    ['GET', endpoint], ['GET', timeline],
+    ['GET', '/repos/org/example/pulls/7/comments?sort=created&direction=desc&per_page=100'], ['PATCH', endpoint], ['GET', endpoint]
   ])
   assert.deepEqual(jobs(ctx).map(row => [row.state, row.close_state]), [['tamam', 'confirmed']])
   const types = ctx.db.prepare("SELECT type FROM events WHERE type IN ('kendi_yorumu','bildirim_geldi')").all()

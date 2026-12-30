@@ -133,6 +133,21 @@ export function unsubscribe(ctx, targetId, repo, generation) {
   })
 }
 
+// Reading a job's content covers the older versions still waiting in its thread. Until then they stay in the
+// queue, so an unread lease that ends loses neither them nor their reasons.
+export function mergeOlder(ctx, job, targetId) {
+  const older = ctx.db.prepare(`
+    SELECT j.* FROM jobs j JOIN subscriptions s USING (account_id, repo_id)
+    WHERE j.account_id=? AND j.repo_id=? AND j.thread_id=? AND j.updated_at<? AND s.target_id=?
+      AND ${unclaimed} AND ${matchesFilters}
+  `).all(job.account_id, job.repo_id, job.thread_id, job.updated_at, targetId)
+  const merge = ctx.db.prepare("UPDATE jobs SET state='tamam', result='merged', finished_by=? WHERE job_id=?")
+  for (const row of older) {
+    merge.run(targetId, row.job_id)
+    recordEvent(ctx, 'is_birlesti', { job: row, targetId })
+  }
+}
+
 export function eligible({ db }, targetId, repo = null) {
   const { account_id: account } = activeAccount(db)
   return db.prepare(`

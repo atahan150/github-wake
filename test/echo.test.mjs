@@ -133,6 +133,7 @@ test('self_echo: only single comment and timeline reads are added to the allowed
 })
 
 const timeline = '/repos/org/example/issues/7/timeline?per_page=100'
+const lines = '/repos/org/example/pulls/7/comments?sort=created&direction=desc&per_page=100'
 const act = (event, actor, time, extra = {}) => ({ event, actor: { id: actor, type: 'User' }, created_at: '2026-01-01T' + time + 'Z', ...extra })
 const said = (user, time) => act('commented', user, time, { user: { id: user } })
 const closed = act('closed', 11, '10:01:50')
@@ -162,7 +163,8 @@ test('self_echo: only the account’s own activity since the last job creates no
     await t.test(name, async t => {
       const ctx = known(t)
       const list = response([subjectOnly(updated, type)])
-      const calls = fake(t, ctx, new Map([['list', [list, list]], [timeline, [response(events)]]]))
+      const calls = fake(t, ctx, new Map([['list', [list, list]], [timeline, [response(events)]],
+        ...(type ? [[lines, [response([{ user: { id: 12 }, created_at: '2026-01-01T10:00:20Z' }])]]] : [])]))
       assert.equal((await poll(ctx)).added, 0)
       ctx.clock.advance(60_000)
       assert.equal((await poll(ctx)).added, 0)
@@ -206,6 +208,9 @@ test('self_echo: long timelines are read from the end until the last job is cove
   const page = n => timeline + '&page=' + n
   for (const [name, routes, added] of [
     ['covered', [[page(9), [closed]], [page(8), [said(12, '10:00:20'), said(11, '10:01:40')]]], 0],
+    ['an old thread with a new reply does not end the search', [
+      [page(9), [{ event: 'line-commented', comments: [{ user: { id: 11 }, created_at: '2026-01-01T09:00:00Z' }, { user: { id: 11 }, created_at: '2026-01-01T10:01:50Z' }] }]],
+      [page(8), [said(12, '10:00:20'), said(12, '10:01:40')]]], 1],
     ['foreign on an earlier page', [[page(9), [closed]], [page(8), [said(12, '10:00:20'), said(12, '10:01:40')]]], 1],
     ['covered on the last allowed page', [[page(9), [closed]], [page(8), [closed]], [page(7), [said(12, '10:00:20'), closed]]], 0],
     ['an old commit date does not end the search', [[page(9), [{ event: 'committed', committer: { date: '2026-01-01T09:00:00Z' } }, closed]],
@@ -233,4 +238,28 @@ test('self_echo: closing a thread does not turn the account’s own close into n
   }
   assert.equal(await closeThread(ctx, job_id), 'confirmed')
   assert.equal(jobs(ctx).length, 1)
+})
+
+test('self_echo: a four page timeline is read whole, and one that grows while being read keeps the job', async t => {
+  const link = (next, last) => ({ headers: { link: `<https://api.github.com/x?per_page=100&page=${next}>; rel="next"` +
+    (last ? `, <https://api.github.com/x?per_page=100&page=${last}>; rel="last"` : '') } })
+  for (const [grown, added] of [[{}, 0], [link(5), 1]]) {
+    const ctx = known(t)
+    fake(t, ctx, new Map([['list', [response([subjectOnly(updated)])]],
+      [timeline, [{ ...response([said(11, '10:00:40')]), ...link(2, 4) }]],
+      ...[2, 3, 4].map(n => [timeline + '&page=' + n, [{ ...response([closed]), ...(n === 4 && grown) }]])]))
+    assert.equal((await poll(ctx)).added, added)
+  }
+})
+
+test('self_echo: a line comment the timeline does not show still creates a job', async t => {
+  const line = (user, time) => ({ user: { id: user }, created_at: '2026-01-01T' + time + 'Z' })
+  for (const [rows, added] of [
+    [[line(11, '10:01:40'), line(12, '10:01:00')], 1], [[{ user: null, created_at: '2026-01-01T10:01:00Z' }], 1],
+    [[{ user: { id: 11 } }], 1], [Array(100).fill(line(11, '10:01:00')), 1], [{}, 1], [[line(11, '10:01:40')], 0]
+  ]) {
+    const ctx = known(t)
+    fake(t, ctx, new Map([['list', [response([subjectOnly(updated, 'PullRequest')])]], [timeline, [response([closed])]], [lines, [response(rows)]]]))
+    assert.equal((await poll(ctx)).added, added)
+  }
 })

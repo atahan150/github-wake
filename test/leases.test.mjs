@@ -29,7 +29,7 @@ const job = (ctx, id) => ctx.db.prepare('SELECT * FROM jobs WHERE job_id=?').get
 
 test('lease_race: concurrent pulls and batches cannot lease two versions of one thread', async t => {
   const ctx = await installed(t)
-  const older = queued(ctx, '21', 1)
+  queued(ctx, '21', 1)
   const newer = queued(ctx, '21', 2)
   const input = { target_id: 'agent' }
   const [a, b] = await Promise.all([
@@ -43,8 +43,6 @@ test('lease_race: concurrent pulls and batches cannot lease two versions of one 
   assert.equal(finishLocal(ctx, {
     ...input, job_id: newer.job_id, lease_id: a.jobs[0].lease_id, result: 'no_op'
   }).state, 'tamam')
-  assert.equal(job(ctx, older.job_id).result, 'merged')
-  assert.deepEqual(take(ctx, input).jobs, [])
 })
 
 test('lease: renews before expiry and rejects old credentials after expiry and recovery', async t => {
@@ -135,20 +133,18 @@ test('take: waiting versions of one thread become one job at its newest state, w
   const page = take(ctx, { target_id: 'agent' })
   assert.deepEqual(page.jobs.map(row => row.job_id), [newer.job_id, other.job_id])
   assert.deepEqual(page.jobs.map(row => row.reasons), [['review_requested', 'mention'], ['mention']])
-  const merged = job(ctx, older.job_id)
-  assert.deepEqual([merged.state, merged.result, merged.finished_by], ['tamam', 'merged', 'agent'])
-  assert.equal(ctx.db.prepare("SELECT job_id FROM events WHERE type='is_birlesti'").all().length, 1)
+  // Nothing counts as delivered before its content is read.
+  assert.equal(job(ctx, older.job_id).state, 'bekliyor')
+  ctx.clock.advance(600_000)
+  assert.deepEqual(take(ctx, { target_id: 'agent' }).jobs[0].reasons, ['review_requested', 'mention'])
 })
 
-test('take: merging leaves asked, filtered and not yet claimed jobs alone', async t => {
+test('take: an unread lease that ends after a filter change hands back the older matching job', async t => {
   const ctx = await installed(t)
-  const asked = queued(ctx, '21', 1)
-  ctx.db.prepare("UPDATE jobs SET state='soru_bekliyor' WHERE job_id=?").run(asked.job_id)
+  const mention = queued(ctx, '21', 1)
+  const comment = ingest(ctx, [thread('2026-01-01T10:02:00Z', { reason: 'comment' })])[0]
+  assert.equal(claim(ctx).job_id, comment.job_id)
   await subscribe(ctx, 'agent', 'org/example', { reasons: ['mention'] })
-  const filtered = ingest(ctx, [thread('2026-01-01T10:02:00Z', { reason: 'comment' })])[0]
-  const newest = queued(ctx, '21', 3)
-  const waiting = [queued(ctx, '22', 4), queued(ctx, '22', 5)]
-  assert.equal(claim(ctx).job_id, newest.job_id)
-  assert.equal(job(ctx, asked.job_id).state, 'soru_bekliyor')
-  for (const row of [filtered, ...waiting]) assert.equal(job(ctx, row.job_id).state, 'bekliyor')
+  ctx.clock.advance(600_000)
+  assert.equal(claim(ctx).job_id, mention.job_id)
 })

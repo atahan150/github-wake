@@ -144,26 +144,43 @@ test('detail: pages normalized events and prevents a renamed repository from sha
   assert.equal(mismatched.incomplete, true)
 })
 
-test('detail: a merged job shows every waiting comment, also after an unopened lease expires', async t => {
+test('detail: reading a job merges the older waiting ones it covers, and only then', async t => {
   const ctx = fixture(t)
   ctx.settings.mode = 'active'
   bindAccount(ctx.db, '11', ctx.now())
   ctx.api.repo = async full_name => ({ id: '31', full_name })
-  await subscribe(ctx, 'agent', 'org/example', initialBook(ctx, 'agent'))
+  await subscribe(ctx, 'agent', 'org/example', { ...initialBook(ctx, 'agent'), reasons: ['mention'] })
   const subject = { type: 'Issue', title: 'Example', url: origin + issue }
-  ingest(ctx, [thread(at(1), { subject })])
+  const add = (minute, extra) => ingest(ctx, [thread(at(minute), { subject, ...extra })])[0].job_id
+  const state = id => Object.values(ctx.db.prepare('SELECT state, result FROM jobs WHERE job_id=?').get(id))
+  add(1)
   ctx.db.exec("UPDATE jobs SET state='tamam', result='completed'")
-  ingest(ctx, [thread(at(3), { subject })])
-  ingest(ctx, [thread(at(5), { subject })])
-  take(ctx, { target_id: 'agent' })
-  ctx.clock.advance(600_000)
-  const [job] = take(ctx, { target_id: 'agent' }).jobs
-  assert.equal(job.updated_at, at(5).replace('Z', '.000Z'))
+  const asked = add(2)
+  ctx.db.prepare("UPDATE jobs SET state='soru_bekliyor' WHERE job_id=?").run(asked)
+  const older = add(3)
+  const filtered = add(4, { reason: 'comment' })
+  const elsewhere = add(4, { id: '22' })
+  const newest = add(5)
+  const job = take(ctx, { target_id: 'agent' }).jobs.find(row => row.job_id === newest)
+  const later = add(6)
+  const input = { target_id: 'agent', job_id: job.job_id, lease_id: job.lease_id }
   const comment = (id, time) => ({ id, issue_url: origin + issue, created_at: at(time), body: 'Example comment' })
+  const comments = apiResponse([comment(1, 1), comment(2, 3), comment(3, 4)])
   pages(t, ctx, [
-    [issue, apiResponse(topic(issue))],
-    [issue + '/comments?per_page=100', apiResponse([comment(1, 1), comment(2, 3), comment(3, 4)])]
+    [issue, apiResponse(null, 500)],
+    [issue, apiResponse(topic(issue))], [issue + '/comments?per_page=100', comments],
+    [issue, apiResponse(topic(issue))], [issue + '/comments?per_page=100', comments]
   ])
-  const result = await detail(ctx, { target_id: 'agent', job_id: job.job_id, lease_id: job.lease_id })
-  assert.deepEqual(result.events.map(event => event.id), ['issue_comment:2', 'issue_comment:3'])
+  assert.equal((await detail(ctx, input)).incomplete, true)
+  assert.deepEqual(state(older), ['bekliyor', null])
+  // Reading again must still show everything the merged jobs announced.
+  for (let i = 0; i < 2; i++) {
+    const result = await detail(ctx, input)
+    assert.deepEqual(result.events.map(event => event.id), ['issue_comment:2', 'issue_comment:3'])
+    assert.deepEqual(state(older), ['tamam', 'merged'])
+  }
+  assert.equal(ctx.db.prepare("SELECT count(*) AS n FROM events WHERE type='is_birlesti'").get().n, 1)
+  assert.deepEqual(state(asked), ['soru_bekliyor', null])
+  assert.deepEqual(state(elsewhere), ['isleniyor', null])
+  for (const id of [filtered, later]) assert.deepEqual(state(id), ['bekliyor', null])
 })

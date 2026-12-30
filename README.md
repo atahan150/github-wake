@@ -45,7 +45,6 @@ Whatever the agent does after it wakes up is up to the agent and the instruction
 - Git, because Orca downloads the plugin with it. On Windows install [Git for Windows](https://git-scm.com/download/win). Restart Orca after installing Git or `gh` on Windows, so it picks them up.
 - The [GitHub CLI](https://cli.github.com/), signed in: `gh auth login`.
 - Check that `gh` can read notifications: `gh api notifications --silent` should print nothing and exit without an error.
-- While the repository is private, your GitHub account must be invited as a collaborator, and Git must use your `gh` login: `gh auth setup-git`.
 
 ## Find the Orca CLI
 

@@ -45,7 +45,6 @@ Ajanın uyandıktan sonra ne yapacağı ajana ve senin verdiğin talimata bağl�
 - Git, çünkü Orca eklentiyi onunla indirir. Windows'ta [Git for Windows](https://git-scm.com/download/win) kur. Windows'ta Git ya da `gh` kurduktan sonra Orca'yı yeniden başlat ki onları görsün.
 - [GitHub komut aracı](https://cli.github.com/), giriş yapılmış: `gh auth login`.
 - `gh`'nin bildirimleri okuyabildiğini kontrol et: `gh api notifications --silent` hiçbir şey yazmadan, hata vermeden bitmeli.
-- Depo gizli olduğu sürece GitHub hesabının ortak çalışan olarak davet edilmiş olması ve Git'in `gh` girişini kullanması gerekir: `gh auth setup-git`.
 
 ## Orca komut aracını bul
 

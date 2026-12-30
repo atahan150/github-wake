@@ -29,7 +29,7 @@ const job = (ctx, id) => ctx.db.prepare('SELECT * FROM jobs WHERE job_id=?').get
 
 test('lease_race: concurrent pulls and batches cannot lease two versions of one thread', async t => {
   const ctx = await installed(t)
-  const older = queued(ctx, '21', 1)
+  queued(ctx, '21', 1)
   const newer = queued(ctx, '21', 2)
   const input = { target_id: 'agent' }
   const [a, b] = await Promise.all([
@@ -37,13 +37,12 @@ test('lease_race: concurrent pulls and batches cannot lease two versions of one 
     Promise.resolve().then(() => take(ctx, input))
   ])
   assert.equal(a.jobs.length + b.jobs.length, 1)
-  assert.equal(a.jobs[0].job_id, older.job_id)
+  assert.equal(a.jobs[0].job_id, newer.job_id)
   assert.equal(a.jobs[0].expires_at, ctx.now() + 600_000)
   assert.deepEqual(eligible(ctx, 'agent'), [])
   assert.equal(finishLocal(ctx, {
-    ...input, job_id: older.job_id, lease_id: a.jobs[0].lease_id, result: 'no_op'
+    ...input, job_id: newer.job_id, lease_id: a.jobs[0].lease_id, result: 'no_op'
   }).state, 'tamam')
-  assert.equal(claim(ctx).job_id, newer.job_id)
 })
 
 test('lease: renews before expiry and rejects old credentials after expiry and recovery', async t => {
@@ -68,8 +67,8 @@ test('lease: renews before expiry and rejects old credentials after expiry and r
 test('lease: old owner may finish a valid lease after takeover, while the new owner waits', async t => {
   const ctx = await installed(t)
   const older = queued(ctx, '21', 1)
-  const newer = queued(ctx, '21', 2)
   const first = claim(ctx)
+  const newer = queued(ctx, '21', 2)
   await subscribe(ctx, 'next', 'org/example')
   assert.throws(() => renew(ctx, first), /stale_subscription/)
   assert.throws(() => release(ctx, { ...first, reason: 'Stopped' }), /stale_subscription/)
@@ -86,9 +85,9 @@ test('lease: old owner may finish a valid lease after takeover, while the new ow
 test('recover: an opened job remains for review after restart and holds its conversation', async t => {
   const ctx = await installed(t)
   const older = queued(ctx, '21', 1)
+  const first = claim(ctx)
   queued(ctx, '21', 2)
   const unrelated = queued(ctx, '22', 3)
-  const first = claim(ctx)
   ctx.db.prepare('UPDATE jobs SET detail_opened=1 WHERE job_id=?').run(first.job_id)
   assert.equal(claim(ctx).job_id, unrelated.job_id)
   ctx.clock.advance(600_000)
@@ -124,4 +123,28 @@ test('take: observes mode, leaves an asked job in place but not its thread, and 
   }
   assert.equal(job(ctx, question.job_id).state, 'soru_bekliyor')
   assert.deepEqual(take(ctx, { target_id: 'agent' }).jobs, [])
+})
+
+test('take: waiting versions of one thread become one job at its newest state, with every reason', async t => {
+  const ctx = await installed(t)
+  const older = ingest(ctx, [thread('2026-01-01T10:01:00Z', { reason: 'review_requested' })])[0]
+  const newer = queued(ctx, '21', 2)
+  const other = queued(ctx, '22', 3)
+  const page = take(ctx, { target_id: 'agent' })
+  assert.deepEqual(page.jobs.map(row => row.job_id), [newer.job_id, other.job_id])
+  assert.deepEqual(page.jobs.map(row => row.reasons), [['review_requested', 'mention'], ['mention']])
+  // Nothing counts as delivered before its content is read.
+  assert.equal(job(ctx, older.job_id).state, 'bekliyor')
+  ctx.clock.advance(600_000)
+  assert.deepEqual(take(ctx, { target_id: 'agent' }).jobs[0].reasons, ['review_requested', 'mention'])
+})
+
+test('take: an unread lease that ends after a filter change hands back the older matching job', async t => {
+  const ctx = await installed(t)
+  const mention = queued(ctx, '21', 1)
+  const comment = ingest(ctx, [thread('2026-01-01T10:02:00Z', { reason: 'comment' })])[0]
+  assert.equal(claim(ctx).job_id, comment.job_id)
+  await subscribe(ctx, 'agent', 'org/example', { reasons: ['mention'] })
+  ctx.clock.advance(600_000)
+  assert.equal(claim(ctx).job_id, mention.job_id)
 })

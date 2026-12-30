@@ -111,7 +111,9 @@ The agent identifies itself (`whoami`), subscribes (`subscribe`) and saves your 
 4. If it needs you, it asks (`ask`); the question shows at the top of the panel and Orca shows a desktop notification. An open question holds back only its own job: the agent still wakes for other work and for new comments on the same thread, and must read those before it continues.
 5. It reports the result (`finish`), and GitHub Wake marks the notification as read once every job on the thread is finished.
 
-Your own comments do not wake the agent. Other actions you take yourself, such as adding a label, can.
+When several updates on the same thread are waiting, the agent gets them as one job at the latest state.
+
+What you do yourself on GitHub, such as commenting, closing or assigning, does not wake the agent. If the thread already has work waiting for the agent, your action is added to that work so the agent sees it. If someone else also acted on the thread, or GitHub Wake cannot tell, the agent wakes. Your own pushes, and your first action on a thread GitHub Wake has not seen before, can still wake it. On such a new thread GitHub Wake looks only at the latest comment: if that one is yours, the agent does not wake.
 
 ## Example setups
 
@@ -191,6 +193,7 @@ To remove: `orca plugin disable atahan150.github-wake`, then `orca plugin uninst
 
 - The agent server uses port 38470 on `127.0.0.1`. If another program holds it, the panel shows a connection warning and delivery pauses without losing jobs. Build your own package with another port (see below).
 - Issue and pull request notifications are supported in full. Other notification types get a summary.
+- GitHub does not say when a commit was pushed. If someone pushes an older commit in the same minute as your own action on that pull request, the push alone may not wake the agent.
 - When an agent opened a job and then released it or let it expire, the job goes to review. The panel shows it but cannot requeue it yet.
 
 ## Development

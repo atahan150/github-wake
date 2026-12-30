@@ -1,5 +1,6 @@
 import { recordEvent } from './events.mjs'
 import { requireLease } from './leases.mjs'
+import { mergeOlder } from './ownership.mjs'
 import { githubApiOrigin, subjectLocation, timestamp } from './queue.mjs'
 import { transaction } from './store.mjs'
 
@@ -35,7 +36,8 @@ export async function detail(ctx, input) {
   const job = requireLease(ctx, input, { current: true })
   const lower = db.prepare(`
     SELECT coalesce(max(j.updated_at), s.installed_at) AS at FROM scan s LEFT JOIN jobs j
-      ON j.account_id=s.account_id AND j.thread_id=? AND j.state='tamam' AND j.updated_at<?
+      ON j.account_id=s.account_id AND j.thread_id=? AND j.state='tamam'
+        AND j.result IS NOT 'merged' AND j.updated_at<?
     WHERE s.account_id=?
   `).get(job.thread_id, job.updated_at, job.account_id).at
   const location = subjectLocation(job.repo, job.subject_type, job.subject_url)
@@ -79,6 +81,9 @@ export async function detail(ctx, input) {
           !belongsTo(topic.data?.url, [root + topicPath, alias + topicPath])) {
         incomplete = true
       } else {
+        // Read now, so a thread closed after this version was recorded does not look open.
+        const state = topic.data.merged === true ? 'merged' : topic.data.state
+        if (['open', 'closed', 'merged'].includes(state)) summary.state = state
         const sources = [[issue + '/comments', issue, 'issue_url', 'issue_comment']]
         if (pull) sources.push(
           [pr + '/comments', pr, 'pull_request_url', 'review_comment'],
@@ -114,11 +119,11 @@ export async function detail(ctx, input) {
           }
           if (visited.has(endpoint)) incomplete = true
         }
-        if (!events.size) {
-          const createdAt = timestamp(topic.data.created_at)
+        const createdAt = timestamp(topic.data.created_at)
+        if (!events.size || createdAt > lower) {
           if (createdAt && createdAt <= job.updated_at) {
             summary.opening = { at: createdAt, body: typeof topic.data.body === 'string' ? topic.data.body : '' }
-          } else {
+          } else if (!events.size) {
             incomplete = true
           }
         }
@@ -134,13 +139,15 @@ export async function detail(ctx, input) {
     start = index + 1
   }
   const page = ordered.slice(start, start + eventLimit)
+  const isLast = start + page.length === ordered.length
   transaction(db, () => {
     requireLease(ctx, input, { current: true })
     db.prepare('UPDATE jobs SET detail_opened=1 WHERE job_id=?').run(job.job_id)
+    if (!incomplete && isLast) mergeOlder(ctx, job, lower, input.target_id)
     if (incomplete) recordEvent(ctx, 'hata', {
       job, targetId: input.target_id, detail: { source: 'gh', code: 'detail_incomplete' }
     })
   })
   return { summary, supported, events: page, incomplete,
-    next_cursor: start + page.length < ordered.length ? page.at(-1).id : null }
+    next_cursor: isLast ? null : page.at(-1).id }
 }

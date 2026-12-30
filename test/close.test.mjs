@@ -25,6 +25,9 @@ async function finished(t) {
   return { ctx, job_id }
 }
 
+const timeline = '/repos/org/example/issues/7/timeline?per_page=100'
+const commented = user => ({ event: 'commented', user: { id: user }, created_at: '2026-01-01T10:01:40Z' })
+
 function withComment(row, comment) {
   return { ...row, subject: { ...row.subject, latest_comment_url: 'https://api.github.com/repos/org/example/issues/comments/' + comment } }
 }
@@ -33,6 +36,7 @@ function requests(t, ctx, ...replies) {
   const calls = []
   const methods = replies.map(([method]) => method)
   ctx.api.request = async (method, path) => {
+    if (path === timeline) return apiResponse([commented(99)])
     calls.push([method, path])
     const [, reply] = replies.shift() ?? []
     if (reply instanceof Error) throw reply
@@ -261,15 +265,15 @@ test('close: a newer finished version gets its own attempt after an older write'
 test('close: our own comment found while closing is an echo, not new work', async t => {
   const { ctx, job_id } = await finished(t)
   const calls = []
-  const own = { id: 5, user: { id: 11 }, created_at: '2026-01-01T10:01:40Z' }
   const replies = [
-    apiResponse(withComment(event(2), 5)), apiResponse(own), apiResponse(null, 205),
+    apiResponse(withComment(event(2), 5)), apiResponse([commented(11)]), apiResponse([]), apiResponse(null, 205),
     apiResponse(withComment(event(2, { unread: false }), 5))
   ]
   ctx.api.request = async (method, path) => { calls.push([method, path]); return replies.shift() }
   assert.equal(await closeThread(ctx, job_id), 'confirmed')
   assert.deepEqual(calls, [
-    ['GET', endpoint], ['GET', '/repos/org/example/issues/comments/5'], ['PATCH', endpoint], ['GET', endpoint]
+    ['GET', endpoint], ['GET', timeline],
+    ['GET', '/repos/org/example/pulls/7/comments?sort=updated&direction=desc&per_page=100'], ['PATCH', endpoint], ['GET', endpoint]
   ])
   assert.deepEqual(jobs(ctx).map(row => [row.state, row.close_state]), [['tamam', 'confirmed']])
   const types = ctx.db.prepare("SELECT type FROM events WHERE type IN ('kendi_yorumu','bildirim_geldi')").all()
@@ -278,8 +282,7 @@ test('close: our own comment found while closing is an echo, not new work', asyn
 
 test('close: a comment by someone else found while closing still becomes new work', async t => {
   const { ctx, job_id } = await finished(t)
-  const other = { id: 6, user: { id: 99 }, created_at: '2026-01-01T10:01:40Z' }
-  const replies = [apiResponse(withComment(event(2), 6)), apiResponse(other)]
+  const replies = [apiResponse(withComment(event(2), 6)), apiResponse([commented(99)])]
   ctx.api.request = async () => replies.shift()
   assert.equal(await closeThread(ctx, job_id), 'deferred')
   assert.deepEqual(jobs(ctx).map(row => row.state), ['tamam', 'bekliyor'])

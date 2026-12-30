@@ -111,7 +111,9 @@ Ajan kendini tanıtır (`whoami`), abone olur (`subscribe`) ve talimatını depo
 4. Sana ihtiyacı olursa sorar (`ask`). Soru panelin üstünde görünür ve Orca masaüstü bildirimi gösterir. Açık soru yalnız kendi işini bekletir. Ajan öteki işler ve aynı konudaki yeni yorumlar için yine uyandırılır, devam etmeden önce onları okuması gerekir.
 5. Sonucu bildirir (`finish`), GitHub Wake de konudaki bütün işler bitince bildirimi okundu olarak işaretler.
 
-Kendi yorumların ajanı uyandırmaz. Etiket eklemek gibi kendi yaptığın başka işlemler uyandırabilir.
+Aynı konuda birden fazla gelişme bekliyorsa ajan hepsini tek işte, en güncel hâliyle alır.
+
+GitHub'da kendi yaptıkların (yorum, kapatma, atama gibi) ajanı uyandırmaz. Konuda ajanın henüz almadığı bir iş varsa hareketin o işe eklenir, ajan onu da görür. Konuda başka biri de bir şey yaptıysa ya da GitHub Wake emin olamıyorsa ajan uyanır. Kendi gönderdiğin kod (push) ve GitHub Wake'in daha önce görmediği bir konudaki ilk hareketin yine uyandırabilir. Böyle yeni bir konuda yalnız son yoruma bakılır: son yorum seninse ajan uyanmaz.
 
 ## Örnek kullanım düzenleri
 
@@ -191,6 +193,7 @@ Kaldırmak için: `orca plugin disable atahan150.github-wake`, sonra `orca plugi
 
 - Ajan sunucusu `127.0.0.1` üzerinde 38470 numaralı kapıyı (port) kullanır. Başka bir program bu kapıyı tutuyorsa panel bağlantı uyarısı gösterir ve teslimat işler kaybolmadan durur. Başka kapıyla kendi paketini derle (aşağıya bak).
 - Konu ve çekme isteği bildirimleri tam desteklenir. Öteki bildirim türleri özet olarak gelir.
+- GitHub bir kodun ne zaman gönderildiğini söylemez. Biri, senin aynı PR'daki hareketinle aynı dakikada daha eski tarihli bir kod gönderirse yalnız bu gönderim ajanı uyandırmayabilir.
 - Ajan bir işi açtıktan sonra bırakır ya da süresini doldurursa iş incelemeye düşer. Panel bunu gösterir ama henüz yeniden sıraya koyamaz.
 
 ## Geliştirme

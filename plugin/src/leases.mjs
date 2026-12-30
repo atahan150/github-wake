@@ -50,12 +50,13 @@ export function take(ctx, { target_id: targetId, repo = null, limit = 10, cursor
     const now = ctx.now()
     const after = cursorJob(db, account, targetId, repo, cursor)
     recoverExpired(db, account, now)
-    const threads = new Set()
+    const waiting = eligible(ctx, targetId, repo)
+    const threads = Map.groupBy(waiting, job => job.thread_id)
     const jobs = []
     let nextCursor = null
-    for (const job of eligible(ctx, targetId, repo)) {
-      if (threads.has(job.thread_id)) continue
-      threads.add(job.thread_id)
+    for (const job of waiting) {
+      const versions = threads.get(job.thread_id)
+      if (job !== versions.at(-1)) continue
       if (after && (job.updated_at < after.updated_at ||
           (job.updated_at === after.updated_at && job.job_id <= after.job_id))) continue
       if (jobs.length === limit) {
@@ -65,6 +66,7 @@ export function take(ctx, { target_id: targetId, repo = null, limit = 10, cursor
       const acquired = grantLease(ctx, job.job_id, targetId, job.generation)
       recordEvent(ctx, 'is_alindi', { at: now, job: acquired, targetId, detail: durations(acquired, now) })
       acquired.subject_url = safeSubjectUrl(acquired.repo, acquired.subject_type, acquired.subject_url)
+      acquired.reasons = [...new Set(versions.map(version => version.reason))]
       jobs.push(acquired)
     }
     // A warning also ends when its work was held before the claim. Left open, it would silence the agent.

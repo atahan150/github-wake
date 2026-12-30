@@ -1,7 +1,7 @@
 const repoName = String.raw`[A-Za-z0-9-]+/(?!(?:\.{1,2})(?:/|$))[A-Za-z0-9_.-]+`
 const fullRepoName = new RegExp('^' + repoName + '$')
 const repoRead = new RegExp('^/repos/' + repoName +
-  '(?:/issues/[1-9]\\d*(?:/comments)?|/pulls/[1-9]\\d*(?:/comments|/reviews)?|/(?:issues|pulls)/comments/[1-9]\\d*)?$')
+  '(?:/issues/[1-9]\\d*(?:/comments|/timeline)?|/pulls/[1-9]\\d*(?:/comments|/reviews)?|/(?:issues|pulls)/comments/[1-9]\\d*)?$')
 const threadPath = /^\/notifications\/threads\/[1-9]\d*$/
 const conditionalHeaders = new Set(['if-none-match', 'if-modified-since'])
 

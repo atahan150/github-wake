@@ -15,8 +15,8 @@ import { jobStatus, listScope, replay, unwrapCursor, wrapCursor } from './tool-s
 const inFlight = new WeakMap()
 
 function claimedJob(job) {
-  const { job_id, lease_id, expires_at, repo_id, repo, subject_type, reason, title, updated_at, subject_url } = job
-  return { job_id, lease_id, expires_at, repo_id, repo, subject_type, reason, title, updated_at, subject_url }
+  const { job_id, lease_id, expires_at, repo_id, repo, subject_type, reason, reasons, title, updated_at, subject_url } = job
+  return { job_id, lease_id, expires_at, repo_id, repo, subject_type, reason, reasons, title, updated_at, subject_url }
 }
 
 const actions = {

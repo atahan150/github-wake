@@ -266,3 +266,11 @@ test('hide_reevaluates_wakes', async t => {
   await call('unhideRepo', { repo_id: '31' })
   assert.equal(calls, 2)
 })
+
+test('panel: a job merged into a newer one no longer has its own card', t => {
+  const ctx = fixture(t)
+  bindAccount(ctx.db, '11', ctx.now())
+  const [older, newer] = ingest(ctx, [thread('2026-01-01T10:01:00Z'), thread('2026-01-01T10:02:00Z')])
+  ctx.db.prepare("UPDATE jobs SET state='tamam', result='merged' WHERE job_id=?").run(older.job_id)
+  assert.deepEqual(summary(ctx).repositories[0].jobs.map(row => row.job_id), [newer.job_id])
+})

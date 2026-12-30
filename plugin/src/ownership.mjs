@@ -4,7 +4,7 @@ import { author, latest, writeVersion } from './playbooks.mjs'
 import { activeAccount, commitMutation, transaction } from './store.mjs'
 
 const pageSize = 50
-const unclaimed = "j.state IN ('bekliyor', 'teslim_edildi')"
+export const unclaimed = "j.state IN ('bekliyor', 'teslim_edildi')"
 const matchesFilters = `
   (s.reasons='[]' OR j.reason IN (SELECT value FROM json_each(s.reasons)))
   AND (s.subject_types='[]' OR j.subject_type IN (SELECT value FROM json_each(s.subject_types)))
@@ -131,6 +131,21 @@ export function unsubscribe(ctx, targetId, repo, generation) {
     recordBacklog(ctx, account, repoId)
     return { generation }
   })
+}
+
+// Reading a job's content covers the older versions waiting in its thread, as far back as the content reached
+// (since). Until then they stay in the queue, so an unread lease that ends loses neither them nor their reasons.
+export function mergeOlder(ctx, job, since, targetId) {
+  const older = ctx.db.prepare(`
+    SELECT j.* FROM jobs j JOIN subscriptions s USING (account_id, repo_id)
+    WHERE j.account_id=? AND j.repo_id=? AND j.thread_id=? AND j.updated_at>? AND j.updated_at<? AND s.target_id=?
+      AND ${unclaimed} AND ${matchesFilters}
+  `).all(job.account_id, job.repo_id, job.thread_id, since, job.updated_at, targetId)
+  const merge = ctx.db.prepare("UPDATE jobs SET state='tamam', result='merged', finished_by=? WHERE job_id=?")
+  for (const row of older) {
+    merge.run(targetId, row.job_id)
+    recordEvent(ctx, 'is_birlesti', { job: row, targetId })
+  }
 }
 
 export function eligible({ db }, targetId, repo = null) {

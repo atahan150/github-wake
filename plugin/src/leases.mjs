@@ -40,6 +40,16 @@ function cursorJob(db, account, targetId, repo, cursor) {
   return row
 }
 
+// Older waiting versions of a claimed thread end here. detail() skips them when it sets its window,
+// so the claimed job still shows everything they announced.
+function mergeOlder(ctx, older, targetId, at) {
+  const close = ctx.db.prepare("UPDATE jobs SET state='tamam', result='merged', finished_by=? WHERE job_id=?")
+  for (const job of older) {
+    close.run(targetId, job.job_id)
+    recordEvent(ctx, 'is_birlesti', { at, job, targetId })
+  }
+}
+
 export function take(ctx, { target_id: targetId, repo = null, limit = 10, cursor = null }) {
   if (ctx.settings.mode !== 'active') throw new Error('inactive_mode')
   if (typeof targetId !== 'string' || !targetId) throw new Error('invalid_target')
@@ -50,21 +60,24 @@ export function take(ctx, { target_id: targetId, repo = null, limit = 10, cursor
     const now = ctx.now()
     const after = cursorJob(db, account, targetId, repo, cursor)
     recoverExpired(db, account, now)
-    const threads = new Set()
+    const waiting = eligible(ctx, targetId, repo)
+    const threads = Map.groupBy(waiting, job => job.thread_id)
     const jobs = []
     let nextCursor = null
-    for (const job of eligible(ctx, targetId, repo)) {
-      if (threads.has(job.thread_id)) continue
-      threads.add(job.thread_id)
+    for (const job of waiting) {
+      const versions = threads.get(job.thread_id)
+      if (job !== versions.at(-1)) continue
       if (after && (job.updated_at < after.updated_at ||
           (job.updated_at === after.updated_at && job.job_id <= after.job_id))) continue
       if (jobs.length === limit) {
         nextCursor = jobs.at(-1).job_id
         break
       }
+      mergeOlder(ctx, versions.slice(0, -1), targetId, now)
       const acquired = grantLease(ctx, job.job_id, targetId, job.generation)
       recordEvent(ctx, 'is_alindi', { at: now, job: acquired, targetId, detail: durations(acquired, now) })
       acquired.subject_url = safeSubjectUrl(acquired.repo, acquired.subject_type, acquired.subject_url)
+      acquired.reasons = [...new Set(versions.map(version => version.reason))]
       jobs.push(acquired)
     }
     // A warning also ends when its work was held before the claim. Left open, it would silence the agent.

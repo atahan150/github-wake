@@ -1,13 +1,14 @@
 import { recordEvent } from './events.mjs'
 import { isGithubRepo, isRateLimited, rememberGithubWait } from './github.mjs'
-import { timestamp } from './queue.mjs'
+import { subjectLocation, timestamp } from './queue.mjs'
 import { activeAccount, transaction } from './store.mjs'
 
-// GitHub moves a thread's updated_at when the account itself comments. Such an update is an echo of
-// our own reply, not new work. Any doubt (lookup failure, other author, older comment) keeps the job.
+// GitHub moves a thread's updated_at when the account itself acts on it. Such an update is an echo of our own
+// activity, not new work. Any doubt (lookup failure, someone else's activity, an unknown event) keeps the job.
 const window = 60_000
 const skew = 5_000
 const limit = 2000
+const tailPages = 3
 const checked = new WeakMap()
 
 function commentPath(thread) {
@@ -18,18 +19,28 @@ function commentPath(thread) {
   return match && isGithubRepo(match[2]) && match[2].toLowerCase() === repo.toLowerCase() ? match[1] : null
 }
 
-function isNew(db, account, thread) {
+function timelinePath(thread) {
+  const repo = thread?.repository?.full_name
+  const location = subjectLocation(repo, thread?.subject?.type, thread?.subject?.url)
+  const supported = thread?.subject?.type === 'Issue' || thread?.subject?.type === 'PullRequest'
+  return location && supported && isGithubRepo(repo)
+    ? '/repos/' + repo + '/issues/' + location.number + '/timeline?per_page=100' : null
+}
+
+// Returns null when the thread brings nothing new, otherwise the time its latest known job covers.
+function newSince(db, account, thread) {
   const updated = timestamp(thread?.updated_at)
   const id = thread?.id
-  if (!updated || !(Number.isSafeInteger(id) && id > 0 || typeof id === 'string' && /^[1-9]\d*$/.test(id))) return false
-  if (updated <= activeAccount(db).installed_at) return false
+  if (!updated || !(Number.isSafeInteger(id) && id > 0 || typeof id === 'string' && /^[1-9]\d*$/.test(id))) return null
+  if (updated <= activeAccount(db).installed_at) return null
   const hidden = db.prepare('SELECT unhidden_at FROM hidden_repos WHERE account_id=? AND repo_id=?')
     .get(account, String(thread.repository?.id))
-  if (hidden && (!hidden.unhidden_at || updated <= hidden.unhidden_at)) return false
+  if (hidden && (!hidden.unhidden_at || updated <= hidden.unhidden_at)) return null
   const prev = db.prepare(`
     SELECT updated_at FROM jobs WHERE account_id=? AND thread_id=? ORDER BY updated_at DESC LIMIT 1
   `).get(account, String(id))
-  return !prev || prev.updated_at < updated
+  if (prev && prev.updated_at >= updated) return null
+  return { job: prev?.updated_at ?? null }
 }
 
 // Only the creation time counts: an edit of an older own comment is not an echo of a new reply.
@@ -40,34 +51,100 @@ function ownRecent(data, account, updated) {
   return Number.isFinite(gap) && gap >= -skew && gap <= window
 }
 
+// One timeline entry can carry several line comments, and each kind names its author and time differently.
+function activity(event) {
+  const rows = event?.event === 'line-commented' || event?.event === 'commit-commented' ? event.comments : [event]
+  if (!Array.isArray(rows) || !rows.length) return [{}]
+  return rows.map(row => ({
+    kind: event?.event, type: row?.actor?.type, actor: row?.user?.id ?? row?.actor?.id,
+    at: timestamp(row?.created_at ?? row?.submitted_at ?? row?.committer?.date)
+  }))
+}
+
+function isNeutral({ kind, type, actor }, account) {
+  // These name the person mentioned or subscribed, not the one who acted. Being mentioned ourselves is news.
+  if (kind === 'subscribed') return true
+  if (kind === 'mentioned') return actor != null && String(actor) !== account
+  return typeof kind === 'string' && kind.includes('project_v2') && type === 'Bot'
+}
+
+function onlyOwn(events, account, since, updated) {
+  let own = false
+  for (const event of events) {
+    // Only its author sees a review that has not been submitted.
+    if (event?.event === 'reviewed' && event.state === 'pending' && !event.submitted_at) continue
+    for (const entry of activity(event)) {
+      if (!entry.at) return false
+      if (entry.at <= since || isNeutral(entry, account)) continue
+      if (entry.kind === 'mentioned' || String(entry.actor ?? '') !== account) return false
+      const gap = Date.parse(updated) - Date.parse(entry.at)
+      own ||= gap >= -skew && gap <= window
+    }
+  }
+  return own
+}
+
+// The timeline starts with the oldest event, so a long one is read from its last page back to the latest job.
+async function readTimeline(get, path, since) {
+  const { data: first, headers } = await get(path)
+  const last = Number(/<[^<>]*[?&]page=([1-9]\d*)[^<>]*>;\s*rel="last"/.exec(headers?.link ?? '')?.[1] ?? 1)
+  if (last === 1) return headers?.link?.includes('rel="next"') ? null : first
+  const events = []
+  for (let page = last; page > 1 && page > last - tailPages; page--) {
+    const { data } = await get(path + '&page=' + page)
+    if (!Array.isArray(data)) return null
+    events.unshift(...data)
+    // Commits carry their own date, which can be older than their place in the list.
+    if (data.some(event => event?.event !== 'committed' && activity(event).some(({ at }) => at && at <= since))) return events
+  }
+  return last <= tailPages && Array.isArray(first) ? [...first, ...events] : null
+}
+
 export async function selfEchoes(ctx, threads, account, signal) {
   const { db, api } = ctx
   let cache = checked.get(db)
   if (!cache) checked.set(db, cache = new Map())
   const skip = new Set()
+  let limited = false
+
+  async function get(path) {
+    signal?.throwIfAborted()
+    const response = await api.request('GET', path, {}, signal)
+    if (isRateLimited(response.status, response.headers ?? {})) {
+      rememberGithubWait(db, ctx.now(), response.headers ?? {}, true)
+      limited = true
+    }
+    if (response.status !== 200) throw new Error('echo_unverified')
+    return response
+  }
+
   for (const thread of threads) {
-    const path = commentPath(thread)
-    if (!path || !isNew(db, account, thread)) continue
+    const known = newSince(db, account, thread)
+    if (!known) continue
+    // The timeline does not say who opened a thread, so without an earlier job only the latest comment counts.
+    const path = known.job ? timelinePath(thread) : commentPath(thread)
+    if (!path) continue
     const key = echoKey(thread)
+    const updated = timestamp(thread.updated_at)
     let echo = cache.get(key)
     if (echo === undefined) {
-      signal?.throwIfAborted()
       try {
-        const { status, headers, data } = await api.request('GET', path, {}, signal)
-        if (isRateLimited(status, headers ?? {})) {
-          rememberGithubWait(db, ctx.now(), headers ?? {}, true)
-          break
+        if (known.job) {
+          const events = await readTimeline(get, path, known.job)
+          echo = Array.isArray(events) && onlyOwn(events, account, known.job, updated)
+        } else {
+          echo = ownRecent((await get(path)).data, account, updated)
         }
-        echo = status === 200 && ownRecent(data, account, timestamp(thread.updated_at))
       } catch (cause) {
         if (signal?.aborted) throw cause
+        if (limited) break
         continue
       }
       // A scan and a closure can check the same echo at once; only the first records it.
-      const known = cache.get(key) === true
+      const recorded = cache.get(key) === true
       if (cache.size >= limit) cache.delete(cache.keys().next().value)
       cache.set(key, echo)
-      if (echo && !known) {
+      if (echo && !recorded) {
         const job = { thread_id: String(thread.id), repo: thread.repository.full_name }
         transaction(db, () => recordEvent(ctx, 'kendi_yorumu', { at: ctx.now(), job }))
       }

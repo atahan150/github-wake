@@ -291,7 +291,7 @@ test('focus_race: a late startup context cannot replace newer focus or affect de
     focus: async () => { requested(); return initial }
   })
   bindAccount(ctx.db, '11', ctx.now())
-  ingest(ctx, [thread('2026-01-01T10:01:00Z', { repository: { id: 32, full_name: 'org/second' } })])
+  ingest(ctx, [thread('2026-01-01T10:01:00Z', { id: '22', repository: { id: 32, full_name: 'org/second' } })])
   mkdirSync(join(dirname(ctx.path), '.git'))
   deps.platform.gitRepo = () => 'org/second'
   const hostCall = orca.host.call

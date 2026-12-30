@@ -111,7 +111,9 @@ Ajan kendini tanıtır (`whoami`), abone olur (`subscribe`) ve talimatını depo
 4. Sana ihtiyacı olursa sorar (`ask`). Soru panelin üstünde görünür ve Orca masaüstü bildirimi gösterir. Açık soru yalnız kendi işini bekletir. Ajan öteki işler ve aynı konudaki yeni yorumlar için yine uyandırılır, devam etmeden önce onları okuması gerekir.
 5. Sonucu bildirir (`finish`), GitHub Wake de konudaki bütün işler bitince bildirimi okundu olarak işaretler.
 
-Kendi yorumların ajanı uyandırmaz. Etiket eklemek gibi kendi yaptığın başka işlemler uyandırabilir.
+Aynı konuda birden fazla gelişme bekliyorsa ajan hepsini tek işte, en güncel hâliyle alır.
+
+GitHub'da kendi yaptıkların (yorum, kapatma, atama gibi) ajanı uyandırmaz. Konuda başka biri de bir şey yaptıysa ya da GitHub Wake emin olamıyorsa ajan uyanır. Kendi gönderdiğin kod (push) ve GitHub Wake'in daha önce görmediği bir konudaki ilk hareketin yine uyandırabilir.
 
 ## Örnek kullanım düzenleri
 

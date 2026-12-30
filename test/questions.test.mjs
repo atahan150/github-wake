@@ -31,10 +31,9 @@ async function setup(t) {
   const second = (await identify(ctx, { terminal_handle: 'term_two' })).target_id
   ctx.api.repo = async full_name => ({ id: '31', full_name })
   await subscribe(ctx, first, 'org/example', initialBook(ctx, first))
-  const [older, newer] = ingest(ctx, [
-    thread('2026-01-01T10:01:00Z'), thread('2026-01-01T10:02:00Z')
-  ])
+  const [older] = ingest(ctx, [thread('2026-01-01T10:01:00Z')])
   const [lease] = take(ctx, { target_id: first }).jobs
+  const [newer] = ingest(ctx, [thread('2026-01-01T10:02:00Z')])
   return {
     ctx, first, second, notices, agents, older, newer,
     input: { target_id: first, job_id: older.job_id, lease_id: lease.lease_id,

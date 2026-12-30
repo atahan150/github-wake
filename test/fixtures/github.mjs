@@ -52,6 +52,9 @@ export async function flowGithub(t, local) {
       if (path === repoPath) return answer({ id: 31, full_name: 'org/example' })
       if (path === issuePath) return answer({ number: 7, url: issueUrl, created_at: events[0]?.created_at, body: 'Opening' })
       if (path === issuePath + '/comments' && endpoint.searchParams.get('per_page') === '100') return answer(events)
+      if (path === issuePath + '/timeline') {
+        return answer(events.map(row => ({ ...row, event: 'commented', user: { id: 12 }, actor: { id: 12, type: 'User' } })))
+      }
       if (path === flowThreadPath) return latest ? answer(latest) : res.writeHead(404).end()
     }
     if ((method === 'PATCH' || method === 'DELETE') && path === flowThreadPath && latest) {

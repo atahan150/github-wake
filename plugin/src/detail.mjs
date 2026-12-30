@@ -35,7 +35,8 @@ export async function detail(ctx, input) {
   const job = requireLease(ctx, input, { current: true })
   const lower = db.prepare(`
     SELECT coalesce(max(j.updated_at), s.installed_at) AS at FROM scan s LEFT JOIN jobs j
-      ON j.account_id=s.account_id AND j.thread_id=? AND j.state='tamam' AND j.updated_at<?
+      ON j.account_id=s.account_id AND j.thread_id=? AND j.state='tamam'
+        AND j.result IS NOT 'merged' AND j.updated_at<?
     WHERE s.account_id=?
   `).get(job.thread_id, job.updated_at, job.account_id).at
   const location = subjectLocation(job.repo, job.subject_type, job.subject_url)

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { poll } from '../plugin/src/poll.mjs'
+import { closeThread } from '../plugin/src/close.mjs'
 import { github } from '../plugin/src/github.mjs'
+import { ingest } from '../plugin/src/queue.mjs'
 import { activeAccount, bindAccount } from '../plugin/src/store.mjs'
 import { fixture, thread } from './support.mjs'
 
@@ -115,15 +117,117 @@ test('self_echo: threads from before installation or from hidden repositories ar
   assert.deepEqual(calls.filter(path => !path.startsWith('/notifications')), [])
 })
 
-test('self_echo: only single issue and review comment reads are added to the allowed GitHub paths', async () => {
+test('self_echo: only single comment and timeline reads are added to the allowed GitHub paths', async () => {
   const seen = []
   const api = github({ run: async (name, args) => { seen.push(args[1]); return { exit: 0, stdout: 'HTTP/2 200\n\n{}' } } })
   await api.request('GET', '/repos/org/example/issues/comments/5')
   await api.request('GET', '/repos/org/example/pulls/comments/6')
+  await api.request('GET', '/repos/org/example/issues/7/timeline?per_page=100')
   for (const path of ['/repos/org/example/issues/comments', '/repos/org/example/issues/comments/0',
-    '/repos/org/example/comments/5', '/repos/org/../issues/comments/5']) {
+    '/repos/org/example/comments/5', '/repos/org/example/pulls/7/timeline', '/repos/org/example/issues/7/timeline/1', '/repos/org/../issues/comments/5']) {
     await assert.rejects(api.request('GET', path), { code: 'invalid_request' })
   }
   await assert.rejects(api.request('PATCH', '/repos/org/example/issues/comments/5'), { code: 'invalid_request' })
-  assert.deepEqual(seen, ['/repos/org/example/issues/comments/5', '/repos/org/example/pulls/comments/6'])
+  assert.deepEqual(seen, ['/repos/org/example/issues/comments/5', '/repos/org/example/pulls/comments/6',
+    '/repos/org/example/issues/7/timeline?per_page=100'])
+})
+
+const timeline = '/repos/org/example/issues/7/timeline?per_page=100'
+const act = (event, actor, time, extra = {}) => ({ event, actor: { id: actor, type: 'User' }, created_at: '2026-01-01T' + time + 'Z', ...extra })
+const said = (user, time) => act('commented', user, time, { user: { id: user } })
+const closed = act('closed', 11, '10:01:50')
+const updated = '2026-01-01T10:02:00Z'
+const subjectOnly = (at, type = 'Issue') => thread(at, { subject: { type, title: 'Example',
+  url: 'https://api.github.com/repos/org/example/' + (type === 'Issue' ? 'issues' : 'pulls') + '/7',
+  latest_comment_url: 'https://api.github.com/repos/org/example/' + (type === 'Issue' ? 'issues' : 'pulls') + '/7' } })
+
+function known(t) {
+  const ctx = fixture(t)
+  bindAccount(ctx.db, '11', ctx.now())
+  ingest(ctx, [subjectOnly('2026-01-01T10:00:30Z')])
+  ctx.clock.advance(120_000)
+  return ctx
+}
+
+test('self_echo: only the account’s own activity since the last job creates no job', async t => {
+  const bot = act('project_v2_item_status_changed', 90, '10:01:55', { actor: { id: 90, type: 'Bot' } })
+  for (const [name, events, type] of [
+    ['own close', [closed]],
+    ['own comment and close', [said(12, '10:00:20'), said(11, '10:01:48'), closed, act('mentioned', 12, '10:01:50'), act('subscribed', 12, '10:01:50'), bot]],
+    ['own assignment on a pull request', [{ event: 'committed', committer: { date: '2026-01-01T09:00:00Z' } }, act('assigned', 11, '10:01:50')], 'PullRequest'],
+    ['own review', [{ event: 'reviewed', user: { id: 11 }, submitted_at: '2026-01-01T10:01:50Z' }], 'PullRequest'],
+    ['own draft review', [{ event: 'reviewed', user: { id: 11 }, state: 'pending' }, closed], 'PullRequest'],
+    ['own line comment', [{ event: 'line-commented', comments: [{ user: { id: 11 }, created_at: '2026-01-01T10:01:50Z' }] }], 'PullRequest']
+  ]) {
+    await t.test(name, async t => {
+      const ctx = known(t)
+      const list = response([subjectOnly(updated, type)])
+      const calls = fake(t, ctx, new Map([['list', [list, list]], [timeline, [response(events)]]]))
+      assert.equal((await poll(ctx)).added, 0)
+      ctx.clock.advance(60_000)
+      assert.equal((await poll(ctx)).added, 0)
+      assert.equal(calls.filter(path => path === timeline).length, 1)
+      assert.equal(echoes(ctx), 1)
+    })
+  }
+})
+
+test('self_echo: anything foreign, unknown or unreadable since the last job still creates one', async t => {
+  for (const [name, reply] of [
+    ['someone commented before the own comment', response([said(12, '10:01:20'), said(11, '10:01:50')])],
+    ['someone assigned', response([closed, act('assigned', 12, '10:01:50')])],
+    ['someone moved the board', response([closed, act('project_v2_item_status_changed', 12, '10:01:50')])],
+    ['a bot commented', response([closed, act('commented', 90, '10:01:50', { actor: { id: 90, type: 'Bot' }, user: { id: 90 } })])],
+    ['the account was mentioned', response([closed, act('mentioned', 11, '10:01:50')])],
+    ['new commit', response([closed, { event: 'committed', committer: { date: '2026-01-01T10:01:00Z' } }])],
+    ['someone’s line comment', response([closed, { event: 'line-commented', comments: [{ user: { id: 12 }, created_at: '2026-01-01T10:01:00Z' }] }])],
+    ['foreign review', response([closed, { event: 'reviewed', user: { id: 12 }, submitted_at: '2026-01-01T10:01:00Z' }])],
+    ['event without a time', response([closed, { event: 'odd', actor: { id: 11 } }])],
+    ['event without an actor', response([closed, { event: 'closed', actor: null, created_at: '2026-01-01T10:01:50Z' }])],
+    ['nothing new', response([said(11, '10:00:10')])],
+    ['own activity too early', response([act('closed', 11, '10:00:40')])],
+    ['only neutral activity', response([act('subscribed', 11, '10:01:50')])],
+    ['not a list', response({})],
+    ['missing', response(null, 404)],
+    ['lookup failure', Object.assign(new Error('timeout'), { code: 'timeout' })]
+  ]) {
+    await t.test(name, async t => {
+      const ctx = known(t)
+      fake(t, ctx, new Map([['list', [response([subjectOnly(updated)])]], [timeline, [reply]]]))
+      assert.equal((await poll(ctx)).added, 1)
+      assert.equal(echoes(ctx), 0)
+    })
+  }
+})
+
+test('self_echo: long timelines are read from the end until the last job is covered', async t => {
+  const link = { link: '<https://api.github.com/repositories/31/issues/7/timeline?per_page=100&page=2>; rel="next", <https://api.github.com/repositories/31/issues/7/timeline?per_page=100&page=9>; rel="last"' }
+  const first = { ...response([said(12, '09:00:00')]), headers: link }
+  const page = n => timeline + '&page=' + n
+  for (const [name, routes, added] of [
+    ['covered', [[page(9), [closed]], [page(8), [said(12, '10:00:20'), said(11, '10:01:40')]]], 0],
+    ['foreign on an earlier page', [[page(9), [closed]], [page(8), [said(12, '10:00:20'), said(12, '10:01:40')]]], 1],
+    ['not covered within the limit', [9, 8, 7].map(n => [page(n), [closed]]), 1]
+  ]) {
+    await t.test(name, async t => {
+      const ctx = known(t)
+      fake(t, ctx, new Map([['list', [response([subjectOnly(updated)])]], [timeline, [first]],
+        ...routes.map(([path, events]) => [path, [response(events)]])]))
+      assert.equal((await poll(ctx)).added, added)
+    })
+  }
+})
+
+test('self_echo: closing a thread does not turn the account’s own close into new work', async t => {
+  const ctx = known(t)
+  Object.assign(ctx.settings, { mode: 'active', close: 'done' })
+  ctx.db.exec("UPDATE jobs SET state='tamam', result='completed'")
+  const { job_id } = ctx.db.prepare('SELECT job_id FROM jobs').get()
+  ctx.api.account = async () => '11'
+  ctx.api.request = async (method, path) => {
+    if (path === timeline) return response([closed])
+    return method === 'DELETE' ? response(null, 204) : response(subjectOnly(updated))
+  }
+  assert.equal(await closeThread(ctx, job_id), 'confirmed')
+  assert.equal(jobs(ctx).length, 1)
 })

@@ -105,9 +105,9 @@ const panelMessages = {
       beklemede: 'Waiting', uyandirma_gonderildi: 'Wake-up sent', uyandirma_kabul: 'Wake-up accepted',
       uyandirma_belirsiz: 'Wake-up delivery unconfirmed', uyandirma_basarisiz: 'Wake-up failed',
       is_alindi: 'Job claimed', soru_soruldu: 'Question asked',
-      cevaplandi: 'Answer recorded', is_bitti: 'Job finished', github_kapandi: 'GitHub closure',
+      cevaplandi: 'Answer recorded', is_bitti: 'Job finished', is_birlesti: 'Merged into a newer job', github_kapandi: 'GitHub closure',
       github_kapanis_basladi: 'GitHub closure started', gonderici_duzeldi: 'Sender recovered', talimat_degisti: 'Playbook changed', oneri_hazirlandi: 'Suggestion drafted',
-      depo_acildi: 'Repository restored', depo_gizlendi: 'Repository hidden', hedefler_birlesti: 'Merged targets', kendi_yorumu: 'Own comment skipped', veri_tasindi: 'Previous data copied', hata: 'Error'
+      depo_acildi: 'Repository restored', depo_gizlendi: 'Repository hidden', hedefler_birlesti: 'Merged targets', kendi_yorumu: 'Own activity skipped', veri_tasindi: 'Previous data copied', hata: 'Error'
     },
     statuses: { gizlendi: 'Hidden', ambiguous: 'open in two tabs', ambiguous_session: 'This chat is open in two tabs. Close one.', repo_hidden: 'Repository hidden.',
       bekliyor: 'Waiting', teslim_edildi: 'Warned', isleniyor: 'In progress',
@@ -185,9 +185,9 @@ const panelMessages = {
       beklemede: 'Beklemede', uyandirma_gonderildi: 'Uyandırma gönderildi', uyandirma_kabul: 'Uyandırma kabul edildi',
       uyandirma_belirsiz: 'Uyandırma teslimi teyit edilemedi', uyandirma_basarisiz: 'Uyandırma başarısız',
       is_alindi: 'İş alındı', soru_soruldu: 'Soru soruldu',
-      cevaplandi: 'Yanıt kaydedildi', is_bitti: 'İş bitti', github_kapandi: 'GitHub kapanışı',
+      cevaplandi: 'Yanıt kaydedildi', is_bitti: 'İş bitti', is_birlesti: 'Yeni işle birleşti', github_kapandi: 'GitHub kapanışı',
       github_kapanis_basladi: 'GitHub kapanışı başladı', gonderici_duzeldi: 'Gönderici düzeldi', talimat_degisti: 'Talimat değişti', oneri_hazirlandi: 'Öneri hazırlandı',
-      depo_acildi: 'Depo açıldı', depo_gizlendi: 'Depo gizlendi', hedefler_birlesti: 'Hedefler birleşti', kendi_yorumu: 'Kendi yorumu atlandı', veri_tasindi: 'Önceki veriler kopyalandı', hata: 'Hata'
+      depo_acildi: 'Depo açıldı', depo_gizlendi: 'Depo gizlendi', hedefler_birlesti: 'Hedefler birleşti', kendi_yorumu: 'Kendi hareketi atlandı', veri_tasindi: 'Önceki veriler kopyalandı', hata: 'Hata'
     },
     statuses: { gizlendi: 'Gizlendi', ambiguous: 'iki sekmede açık', ambiguous_session: 'Bu sohbet iki sekmede açık. Birini kapat.', repo_hidden: 'Depo gizli.',
       bekliyor: 'Bekliyor', teslim_edildi: 'Uyarı gitti', isleniyor: 'İşleniyor',

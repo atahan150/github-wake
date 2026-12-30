@@ -143,3 +143,27 @@ test('detail: pages normalized events and prevents a renamed repository from sha
   assert.equal(mismatched.summary.subject_url, null)
   assert.equal(mismatched.incomplete, true)
 })
+
+test('detail: a merged job shows every waiting comment, also after an unopened lease expires', async t => {
+  const ctx = fixture(t)
+  ctx.settings.mode = 'active'
+  bindAccount(ctx.db, '11', ctx.now())
+  ctx.api.repo = async full_name => ({ id: '31', full_name })
+  await subscribe(ctx, 'agent', 'org/example', initialBook(ctx, 'agent'))
+  const subject = { type: 'Issue', title: 'Example', url: origin + issue }
+  ingest(ctx, [thread(at(1), { subject })])
+  ctx.db.exec("UPDATE jobs SET state='tamam', result='completed'")
+  ingest(ctx, [thread(at(3), { subject })])
+  ingest(ctx, [thread(at(5), { subject })])
+  take(ctx, { target_id: 'agent' })
+  ctx.clock.advance(600_000)
+  const [job] = take(ctx, { target_id: 'agent' }).jobs
+  assert.equal(job.updated_at, at(5).replace('Z', '.000Z'))
+  const comment = (id, time) => ({ id, issue_url: origin + issue, created_at: at(time), body: 'Example comment' })
+  pages(t, ctx, [
+    [issue, apiResponse(topic(issue))],
+    [issue + '/comments?per_page=100', apiResponse([comment(1, 1), comment(2, 3), comment(3, 4)])]
+  ])
+  const result = await detail(ctx, { target_id: 'agent', job_id: job.job_id, lease_id: job.lease_id })
+  assert.deepEqual(result.events.map(event => event.id), ['issue_comment:2', 'issue_comment:3'])
+})

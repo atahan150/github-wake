@@ -207,6 +207,9 @@ test('self_echo: long timelines are read from the end until the last job is cove
   for (const [name, routes, added] of [
     ['covered', [[page(9), [closed]], [page(8), [said(12, '10:00:20'), said(11, '10:01:40')]]], 0],
     ['foreign on an earlier page', [[page(9), [closed]], [page(8), [said(12, '10:00:20'), said(12, '10:01:40')]]], 1],
+    ['covered on the last allowed page', [[page(9), [closed]], [page(8), [closed]], [page(7), [said(12, '10:00:20'), closed]]], 0],
+    ['an old commit date does not end the search', [[page(9), [{ event: 'committed', committer: { date: '2026-01-01T09:00:00Z' } }, closed]],
+      [page(8), [said(12, '10:00:20'), said(12, '10:01:40')]]], 1],
     ['not covered within the limit', [9, 8, 7].map(n => [page(n), [closed]]), 1]
   ]) {
     await t.test(name, async t => {

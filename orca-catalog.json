@@ -14,6 +14,41 @@
       "description": "Wakes your Orca agents when GitHub notifications arrive for the repositories they follow.",
       "releases": [
         {
+          "version": "0.2.3",
+          "commit": "969dbd668decbf05e2f85beb1ad5e2ef941fd962",
+          "contentHash": "3ce47afad20c0dc027f59b02c2de3916d82386e2d255010197b01d044d2348de",
+          "execution": "trusted-worker",
+          "minimumOrca": "1.4.314",
+          "name": "GitHub Wake",
+          "contributes": [
+            {
+              "kind": "panels",
+              "name": "GitHub Wake"
+            },
+            {
+              "kind": "events",
+              "name": "agent.status.changed"
+            },
+            {
+              "kind": "events",
+              "name": "workspace.changed"
+            },
+            {
+              "kind": "mcpServers",
+              "name": "github_wake",
+              "detail": "http://127.0.0.1:38470/mcp"
+            }
+          ],
+          "capabilities": [
+            "workspace:read",
+            "agent:read",
+            "notifications:show",
+            "settings:own"
+          ],
+          "updatedAt": "2026-12-30",
+          "changelog": "Updates waiting on the same thread arrive as one job. Your own comments, closes and assignments no longer wake the agent. The job shows the opening text and whether the thread is open, closed or merged."
+        },
+        {
           "version": "0.2.2",
           "commit": "7f7e6b03c65f292685c67aba72aaadce27c2099e",
           "contentHash": "3d971d72a2afa3e1bb964d1c9481d2741da2400c215c7ea1048ee273a19a1a2d",
